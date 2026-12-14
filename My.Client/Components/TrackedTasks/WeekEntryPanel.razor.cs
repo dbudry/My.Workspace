@@ -371,7 +371,7 @@ namespace My.Client.Components.TrackedTasks
 
             var end = task.EndDate
                 ?? (task.Duration > TimeSpan.Zero ? task.StartDate + task.Duration : null);
-            var mode = task.IsLocked || cell.IsSubmitted
+            var mode = task.IsLocked || (cell.IsSubmitted && !cell.IsMultiple)
                 ? TrackedTaskDialogMode.ReadOnly
                 : TrackedTaskDialogMode.Edit;
 

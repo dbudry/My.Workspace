@@ -62,7 +62,42 @@
                    Class="reports-filter-btn" OnClick="ClearFilters">Clear</MudButton>
     </FilterBar>
 
-    <PageLoader IsLoading="@isLoading">
+    @if (isLoading)
+    {
+        <div class="page-loader">
+            <MudStack AlignItems="AlignItems.Center" Spacing="2">
+                <MudProgressCircular Indeterminate="true" Size="Size.Large" Color="Color.Primary" />
+                @if (canViewTeamReports)
+                {
+                    <MudText Typo="Typo.body2">
+                        @if (IsMultiPageTeamLoad && loadedPageCount == 0)
+                        {
+                            @($"Loading… 0 of {loadedTotalCount:N0} rows")
+                        }
+                        else if (IsMultiPageTeamLoad)
+                        {
+                            @($"Loading page {loadedPageCount}… {loadedRowCount:N0} of {loadedTotalCount:N0} rows")
+                        }
+                        else if (loadedTotalCount > 0)
+                        {
+                            @* Fits in one page — there's nothing to increment, so don't
+                               pretend there's progress; just say how much is coming. *@
+                            @($"Loading {loadedTotalCount:N0} rows…")
+                        }
+                        else
+                        {
+                            @("Loading…")
+                        }
+                    </MudText>
+                    <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" OnClick="CancelLoad">
+                        Cancel
+                    </MudButton>
+                }
+            </MudStack>
+        </div>
+    }
+    else
+    {
         <div class="@($"report-tabs-shell{(activeReportTab == DetailsTabIndex ? " report-tabs-shell--actions" : "")}")">
             @* Export applies to the Details grid only — Summary is charts/stats, not a row export. *@
             @if (activeReportTab == DetailsTabIndex)
@@ -140,7 +175,7 @@
                                     </CardHeaderActions>
                                 </MudCardHeader>
                                 <MudCardContent Class="d-flex justify-center align-center flex-grow-1">
-                                    <DoughnutChart Data="@pivotedProjectChartData" Palette="@ProjectMixPalette" ValueMode="@projectMixValueMode" />
+                                    <DoughnutChart Data="@pivotedProjectChartData" Palette="@projectMixPalette" ValueMode="@projectMixValueMode" />
                                 </MudCardContent>
                             </MudCard>
                         </MudItem>
@@ -170,10 +205,10 @@
                                     </CardHeaderActions>
                                 </MudCardHeader>
                                 <MudCardContent>
-                                    @if (DailyLabels.Any())
+                                    @if (dailyLabels.Length > 0)
                                     {
-                                        <MudChart T="double" ChartType="ChartType.StackedBar" ChartSeries="@DailySeries"
-                                                  ChartLabels="@DailyLabels" ChartOptions="@DailyChartOptions" Width="100%" Height="300px" />
+                                        <MudChart T="double" ChartType="ChartType.StackedBar" ChartSeries="@dailySeries"
+                                                  ChartLabels="@dailyLabels" ChartOptions="@dailyChartOptions" Width="100%" Height="300px" />
                                     }
                                     else
                                     {
@@ -198,7 +233,7 @@
                             <MudTh>Duration</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd DataLabel="Date">@FormatReportDate(context.StartDate)</MudTd>
+                            <MudTd DataLabel="Date">@FormatReportDate(context)</MudTd>
                             @if (canViewTeamReports)
                             {
                                 <MudTd DataLabel="Employee">@(context.UserName ?? "Unknown")</MudTd>
@@ -230,7 +265,9 @@
                         <FooterContent>
                             @if (taskDetailRows.Any())
                             {
-                                <MudTd colspan="@(canViewTeamReports ? 4 : 3)" Style="font-weight:600;">Total</MudTd>
+                                <MudTd colspan="@(canViewTeamReports ? 4 : 3)" Style="font-weight:600;">
+                                    Total (@taskDetailRows.Count.ToString("N0") @(taskDetailRows.Count == 1 ? "row" : "rows"))
+                                </MudTd>
                                 <MudTd Style="font-weight:600;">@durationTotalFormatted</MudTd>
                             }
                         </FooterContent>
@@ -241,6 +278,6 @@
                 </MudTabPanel>
             </MudTabs>
         </div>
-    </PageLoader>
+    }
 
 </div>

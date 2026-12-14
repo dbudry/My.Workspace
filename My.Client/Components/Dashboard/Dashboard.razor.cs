@@ -26,6 +26,7 @@ namespace My.Client.Components.Dashboard
         private const string AxisStorageKey = "dashboard.projectMixAxis";
         private const string ValueModeStorageKey = "dashboard.projectMixValueMode";
         private const string LayoutStorageKey = "dashboard.layout";
+        private const string HiddenWidgetsStorageKey = "dashboard.hiddenWidgets";
 
         private string TopProjectLastMonth = Placeholder;
         private string TopProjectThisMonth = Placeholder;
@@ -63,6 +64,7 @@ namespace My.Client.Components.Dashboard
         private bool isRetryingProfile;
         private bool isArranging;
         private List<DashboardLayoutItem> savedLayout = [];
+        private HashSet<string> hiddenWidgetIds = new(StringComparer.Ordinal);
         private ElementReference layoutGrid;
         private DotNetObjectReference<Dashboard>? layoutJsRef;
 
@@ -231,6 +233,18 @@ namespace My.Client.Components.Dashboard
                 savedLayout = [];
             }
 
+            try
+            {
+                var storedHidden = await LocalStorage.GetItemAsync<List<string>>(HiddenWidgetsStorageKey);
+                if (storedHidden != null)
+                    hiddenWidgetIds = new HashSet<string>(storedHidden, StringComparer.Ordinal);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Ignoring unreadable hidden-widgets list.");
+                hiddenWidgetIds = new HashSet<string>(StringComparer.Ordinal);
+            }
+
             await ApplyUserGatesAsync(User);
         }
 
@@ -251,13 +265,47 @@ namespace My.Client.Components.Dashboard
                 if (canManageExpenses)
                     ids.Add(DashboardLayoutRules.LastMonthExpenses);
                 if (hasCrmAccess)
+                {
                     ids.Add(DashboardLayoutRules.Crm);
+                    ids.Add(DashboardLayoutRules.CrmFollowing);
+                }
                 return ids;
             }
         }
 
         private List<DashboardLayoutItem> visibleLayout =>
-            DashboardLayoutRules.Resolve(savedLayout, AvailableWidgetIds);
+            DashboardLayoutRules.Resolve(savedLayout, AvailableWidgetIds)
+                .Where(item => !hiddenWidgetIds.Contains(item.Id))
+                .ToList();
+
+        /// <summary>Display name for each widget id, for the "Customize widgets" picker only — the
+        /// headers each widget's own <c>case</c> renders are unaffected.</summary>
+        private static readonly Dictionary<string, string> WidgetTitles = new(StringComparer.Ordinal)
+        {
+            [DashboardLayoutRules.ProjectMix] = "Tyme - Projects Pie",
+            [DashboardLayoutRules.TopProjects] = "Tyme - Top Projects",
+            [DashboardLayoutRules.Favorites] = "Intranet - Favorites",
+            [DashboardLayoutRules.UnsubmittedTime] = "Tyme - Unsubmitted",
+            [DashboardLayoutRules.LastMonthExpenses] = "Expense - Last Month",
+            [DashboardLayoutRules.Crm] = "CRM - Summary",
+            [DashboardLayoutRules.CrmFollowing] = "CRM - Following"
+        };
+
+        private List<(string Key, string Text)> WidgetPickerOptions =>
+            AvailableWidgetIds
+                .Select(id => (id, WidgetTitles.TryGetValue(id, out var title) ? title : id))
+                .OrderBy(option => option.Item2, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+        private List<string> VisibleWidgetIds =>
+            DashboardLayoutRules.VisibleWidgetIds(AvailableWidgetIds, hiddenWidgetIds);
+
+        private async Task OnVisibleWidgetIdsChangedAsync(IReadOnlyCollection<string>? selected)
+        {
+            hiddenWidgetIds = DashboardLayoutRules.HiddenWidgetIds(AvailableWidgetIds, selected);
+            await LocalStorage.SetItemAsync(HiddenWidgetsStorageKey, hiddenWidgetIds.ToList());
+            await InvokeAsync(StateHasChanged);
+        }
 
         private static string TileStyle(DashboardLayoutItem widget) =>
             $"grid-column:{widget.Col} / span {widget.Columns};grid-row:{widget.Row} / span {widget.Rows}";

@@ -32,7 +32,7 @@
             @foreach (var o in FilteredOptions)
             {
                 var key = o.Key;
-                <MudCheckBox T="bool" Value="@MultiSelectRules.IsChecked(SelectedKeys, AllKeys, key)"
+                <MudCheckBox T="bool" Value="@(allPicked || (pickedSet != null && pickedSet.Contains(key)))"
                              Label="@o.Text" Dense="true"
                              ValueChanged="@((bool v) => OnItemChanged(key, v))" />
             }
@@ -57,8 +57,20 @@
 
     private string search = "";
 
-    private IReadOnlyList<string> AllKeys => Options.Select(o => o.Key).ToList();
-    private bool IsAllSelected => MultiSelectRules.IsAll(SelectedKeys, AllKeys);
+    // Worked out once per parameter change, not once per checkbox per render.
+    private List<string> allKeys = [];
+    private bool allPicked;
+    private HashSet<string>? pickedSet;
+
+    protected override void OnParametersSet()
+    {
+        allKeys = Options.Select(o => o.Key).ToList();
+        allPicked = MultiSelectRules.IsAll(SelectedKeys, allKeys);
+        pickedSet = SelectedKeys?.ToHashSet(StringComparer.Ordinal);
+    }
+
+    private IReadOnlyList<string> AllKeys => allKeys;
+    private bool IsAllSelected => allPicked;
     private string SummaryText => MultiSelectRules.Summary(SelectedKeys, Options, AllLabel);
 
     private IEnumerable<(string Key, string Text)> FilteredOptions =>

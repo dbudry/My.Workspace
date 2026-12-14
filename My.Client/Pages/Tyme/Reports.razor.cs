@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
+using System.Threading;
 using MudBlazor;
 using System.Net.Http.Json;
 using System.Text;
@@ -29,6 +30,18 @@ namespace My.Client.Pages.Tyme
         private DateTime? dateTo;
         private Project? selectedProject;
         private bool isLoading = true;
+        private int loadedPageCount;
+        private int loadedRowCount;
+        private int loadedTotalCount;
+
+        /// <summary>
+        /// Only when the total exceeds one page does the load actually loop across
+        /// multiple requests — otherwise it's a single round trip and loadedRowCount
+        /// would never move until the one request finishes, so the UI shouldn't frame
+        /// it as "0 of N" incrementing progress.
+        /// </summary>
+        private bool IsMultiPageTeamLoad => loadedTotalCount > Constants.API.Analytics.TeamReportsPageSize;
+        private CancellationTokenSource? loadCts;
         private bool canViewTeamReports;
         private string currentUserId = string.Empty;
         private HashSet<string> selectedUserIds = new();
@@ -57,10 +70,16 @@ namespace My.Client.Pages.Tyme
         private string durationTotalFormatted = "0h";
 
         /// <summary>Flat per-project totals for the filtered range, built once per filter
-        /// change in <see cref="BuildChartData"/>. Both the "Time by Project" doughnut and
-        /// the Daily Hours breakdown re-pivot this (or, for Daily Hours, the raw tasks) via
-        /// <see cref="ChartPivotRules"/> so all three group and color identically.</summary>
+        /// change in <see cref="ApplyClientFiltersAsync"/> via <see cref="ComputeRawProjectData"/>.
+        /// Both the "Time by Project" doughnut and the Daily Hours breakdown re-pivot this
+        /// (or, for Daily Hours, the raw tasks) via <see cref="ChartPivotRules"/> so all
+        /// three group and color identically.</summary>
         private List<ProjectDataItem> rawProjectData = new();
+        private List<ProjectDataItem> pivotedProjectChartData = new();
+        private string[]? projectMixPalette;
+        private List<ChartSeries<double>> dailySeries = new();
+        private string[] dailyLabels = Array.Empty<string>();
+        private ChartOptions dailyChartOptions = new();
 
         private ChartAxis _projectMixAxis = ChartAxis.Organization;
         private ChartAxis projectMixAxis
@@ -70,6 +89,7 @@ namespace My.Client.Pages.Tyme
             {
                 if (_projectMixAxis == value) return;
                 _projectMixAxis = value;
+                RebuildProjectMixChartFields();
                 _ = LocalStorage.SetItemAsync(ProjectMixAxisStorageKey, value.ToString());
                 StateHasChanged();
             }
@@ -90,11 +110,6 @@ namespace My.Client.Pages.Tyme
 
         private string ProjectMixAxisLabel => ChartPivotRules.AxisLabel(projectMixAxis);
 
-        private List<ProjectDataItem> pivotedProjectChartData => ChartPivotRules.Pivot(rawProjectData, projectMixAxis);
-
-        private string[]? ProjectMixPalette =>
-            ChartPivotRules.Palette(pivotedProjectChartData, projectMixAxis, SettingsService.ProjectColorSource);
-
         private ChartAxis _dailyHoursAxis = ChartAxis.Organization;
         private ChartAxis dailyHoursAxis
         {
@@ -103,6 +118,7 @@ namespace My.Client.Pages.Tyme
             {
                 if (_dailyHoursAxis == value) return;
                 _dailyHoursAxis = value;
+                RebuildDailyChartFields();
                 _ = LocalStorage.SetItemAsync(DailyHoursAxisStorageKey, value.ToString());
                 StateHasChanged();
             }
@@ -116,6 +132,7 @@ namespace My.Client.Pages.Tyme
             {
                 if (_dailyHoursValueMode == value) return;
                 _dailyHoursValueMode = value;
+                RebuildDailyChartFields();
                 _ = LocalStorage.SetItemAsync(DailyHoursValueModeStorageKey, value.ToString());
                 StateHasChanged();
             }
@@ -124,16 +141,56 @@ namespace My.Client.Pages.Tyme
         private string DailyHoursAxisLabel => ChartPivotRules.AxisLabel(dailyHoursAxis);
 
         /// <summary>
+        /// Recomputes the two chart-data fields fed by rawProjectData/filteredTasks. Reports
+        /// can carry 40k+ rows, and these used to be live `=>` properties — MudChart binds
+        /// Series/Labels/Options as separate parameters, so each one re-ran the full pivot
+        /// (or, for Daily, BuildDailyStackedData's O(filteredTasks) scan) on every render,
+        /// 3-4x over. Cache in fields instead, rebuilt only when the data or axis/mode
+        /// actually changes — same convention as Management.razor.cs's filteredTasks/
+        /// userSummaries fields.
+        /// </summary>
+        private void RebuildProjectMixChartFields()
+        {
+            (pivotedProjectChartData, projectMixPalette) = ComputeProjectMixChartFields(rawProjectData, projectMixAxis);
+        }
+
+        private (List<ProjectDataItem> Pivoted, string[]? Palette) ComputeProjectMixChartFields(
+            List<ProjectDataItem> rawData, ChartAxis axis)
+        {
+            var pivoted = ChartPivotRules.Pivot(rawData, axis);
+            var palette = ChartPivotRules.Palette(pivoted, axis, SettingsService.ProjectColorSource);
+            return (pivoted, palette);
+        }
+
+        private void RebuildDailyChartFields()
+        {
+            var (series, labels, options) = ComputeDailyChartFields(filteredTasks, rawProjectData);
+            dailySeries = series;
+            dailyLabels = labels;
+            dailyChartOptions = options;
+        }
+
+        private (List<ChartSeries<double>> Series, string[] Labels, ChartOptions Options) ComputeDailyChartFields(
+            List<TrackedTask> tasks, List<ProjectDataItem> rawData)
+        {
+            var (series, labels, palette) = BuildDailyStackedData(tasks, rawData);
+            var options = palette is { Length: > 0 } ? new ChartOptions { ChartPalette = palette } : new ChartOptions();
+            return (series, labels, options);
+        }
+
+        /// <summary>
         /// Stacked-bar data for the Daily Hours chart: one series per category on the
         /// selected axis, one value per day (last 14 days with data). Percent mode stacks
-        /// each day to 100% of that day's total; Duration mode stacks actual hours.
-        /// Rebuilt on every access (cheap — the filtered range is small) rather than cached,
-        /// so it always reflects the current axis/value-mode toggle without a manual rebuild.
+        /// each day to 100% of that day's total; Duration mode stacks actual hours. Takes
+        /// its task/raw-data lists as parameters (rather than reading the filteredTasks/
+        /// rawProjectData fields) so a cancellable load can compute this into locals and
+        /// commit fields atomically, without touching fields mid-computation.
         /// </summary>
-        private (List<ChartSeries<double>> Series, string[] Labels, string[]? Palette) BuildDailyStackedData()
+        private (List<ChartSeries<double>> Series, string[] Labels, string[]? Palette) BuildDailyStackedData(
+            List<TrackedTask> tasks, List<ProjectDataItem> rawData)
         {
-            var days = filteredTasks
-                .GroupBy(t => ToUserDate(t.StartDate))
+            var days = tasks
+                .GroupBy(t => t.UserDate)
                 .OrderBy(g => g.Key)
                 .Select(g => g.Key)
                 .TakeLast(14)
@@ -150,9 +207,9 @@ namespace My.Client.Pages.Tyme
             var categories = new Dictionary<string, (string Name, double[] Seconds)>();
             var categoryOrder = new List<string>();
 
-            foreach (var task in filteredTasks)
+            foreach (var task in tasks)
             {
-                var taskDate = ToUserDate(task.StartDate);
+                var taskDate = task.UserDate;
                 if (!dayIndex.TryGetValue(taskDate, out var idx)) continue;
 
                 var (key, name) = ChartPivotRules.CategoryKey(
@@ -179,7 +236,7 @@ namespace My.Client.Pages.Tyme
 
             // Reuse the same Pivot+Palette used for the doughnut so a category (e.g. an
             // organization) gets the same color in both charts on this page.
-            var pivoted = ChartPivotRules.Pivot(rawProjectData, dailyHoursAxis);
+            var pivoted = ChartPivotRules.Pivot(rawData, dailyHoursAxis);
             var pivotPalette = ChartPivotRules.Palette(pivoted, dailyHoursAxis, SettingsService.ProjectColorSource);
             var colorByKey = new Dictionary<string, string>();
             if (pivotPalette != null)
@@ -213,16 +270,6 @@ namespace My.Client.Pages.Tyme
             return (series, labels, palette.ToArray());
         }
 
-        private List<ChartSeries<double>> DailySeries => BuildDailyStackedData().Series;
-        private string[] DailyLabels => BuildDailyStackedData().Labels;
-        private ChartOptions DailyChartOptions
-        {
-            get
-            {
-                var palette = BuildDailyStackedData().Palette;
-                return palette is { Length: > 0 } ? new ChartOptions { ChartPalette = palette } : new ChartOptions();
-            }
-        }
 
         HttpClient client = null!;
 
@@ -316,8 +363,23 @@ namespace My.Client.Pages.Tyme
             dateTo = userToday.ToDateTime(TimeOnly.MinValue);
 
             await LoadEmployeeOptionsAsync();
-            await Task.WhenAll(LoadProjects(), LoadAllTasks());
-            ApplyClientFilters();
+            loadCts?.Cancel();
+            loadCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            loadCts = cts;
+            var ct = cts.Token; // capture once — a later `cts.Token` read can throw
+                                 // ObjectDisposedException if a newer ApplyFilters/Init call
+                                 // has already disposed this source by then.
+            await Task.WhenAll(LoadProjects(), LoadAllTasks(ct));
+            try
+            {
+                await ApplyClientFiltersAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled while crunching the just-fetched data — leave the grid/charts
+                // showing whatever was there before this load started.
+            }
             isLoading = false;
         }
 
@@ -458,17 +520,24 @@ namespace My.Client.Pages.Tyme
             }
         }
 
-        private async Task LoadAllTasks()
+        private async Task LoadAllTasks(CancellationToken ct)
         {
+            loadedPageCount = 0;
+            loadedRowCount = 0;
+            loadedTotalCount = 0;
             try
             {
                 if (canViewTeamReports)
                 {
-                    allTasks = await LoadTeamReportTasksAsync();
+                    allTasks = await LoadTeamReportTasksAsync(ct);
                     return;
                 }
 
                 allTasks = await TrackedTasksClient.LoadRangeAsync(dateFrom, dateTo);
+            }
+            catch (OperationCanceledException)
+            {
+                // User cancelled - keep showing the previous result, if any.
             }
             catch (Exception ex)
             {
@@ -476,14 +545,12 @@ namespace My.Client.Pages.Tyme
             }
         }
 
-        private async Task<List<TrackedTask>> LoadTeamReportTasksAsync()
+        private async Task<List<TrackedTask>> LoadTeamReportTasksAsync(CancellationToken ct)
         {
             if (selectedUserIds.Count == 0)
                 return new List<TrackedTask>();
 
-            var url = Constants.API.Analytics.ConstructUrlForTeamReports(dateFrom, dateTo, selectedUserIds);
-            var dtos = await client.GetFromJsonAsync<List<TrackedTaskDto>>(url)
-                ?? new List<TrackedTaskDto>();
+            var dtos = await LoadAllTeamReportPagesAsync(ct);
             try
             {
                 await SettingsService.GetSettingsAsync();
@@ -497,89 +564,210 @@ namespace My.Client.Pages.Tyme
             return dtos.Select(d => new TrackedTask(d, tz)).ToList();
         }
 
+        /// <summary>
+        /// Pages GetTeamReports to completion ("all employees" + a wide date range).
+        /// Correctness over speed: the full result must come back untruncated, so this loops
+        /// across HTTP requests (server returns one bounded page per call) instead of either
+        /// downloading everything in one request or stopping early. Mirrors the
+        /// HasNext-driven loop in ProjectsCache.LookupActiveAsync. Caller must not build the
+        /// report from a partial result — only use the return value once this completes.
+        /// </summary>
+        private async Task<List<TrackedTaskDto>> LoadAllTeamReportPagesAsync(CancellationToken ct)
+        {
+            // Fetch the total up front (its own fast COUNT, no includes) so the progress
+            // text has something to show immediately instead of only updating once the
+            // first full page — which can itself take a while — comes back.
+            try
+            {
+                var countUrl = Constants.API.Analytics.ConstructUrlForTeamReportsCount(
+                    dateFrom, dateTo, selectedUserIds, selectedProject?.ProjectId);
+                var count = await client.GetFromJsonAsync<TeamReportsCountDto>(countUrl, ct);
+                loadedTotalCount = count?.TotalCount ?? 0;
+                RefreshLoadProgress();
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Purely informational — if the count call fails, paging still works.
+            }
+
+            var all = new List<TrackedTaskDto>();
+            var pageNumber = 1;
+            const int maxPages = 200;
+
+            while (pageNumber <= maxPages)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var url = Constants.API.Analytics.ConstructUrlForTeamReports(
+                    dateFrom, dateTo, selectedUserIds, selectedProject?.ProjectId, pageNumber);
+                var page = await client.GetFromJsonAsync<PagedResponse<TrackedTaskDto>>(url, ct);
+                if (page?.Items == null)
+                    break;
+
+                all.AddRange(page.Items);
+                loadedPageCount = pageNumber;
+                loadedRowCount = all.Count;
+                RefreshLoadProgress();
+
+                if (!page.HasNext)
+                    break;
+
+                pageNumber++;
+            }
+
+            return all;
+        }
+
+        private void RefreshLoadProgress()
+        {
+            try
+            {
+                StateHasChanged();
+            }
+            catch (InvalidOperationException)
+            {
+                // Render handle not assigned — only happens when this method is invoked
+                // directly via reflection in tests, not in the real app.
+            }
+        }
+
         private async Task ApplyFilters()
         {
+            loadCts?.Cancel();
+            loadCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            loadCts = cts;
+            var ct = cts.Token; // capture once — see OnInitializedAsync for why
+
             isLoading = true;
-            await LoadAllTasks();
-            ApplyClientFilters();
+            await LoadAllTasks(ct);
+            try
+            {
+                await ApplyClientFiltersAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled while crunching the just-fetched data — leave the grid/charts
+                // showing whatever was there before this load started.
+            }
             isLoading = false;
             StateHasChanged();
         }
 
-        private DateTime ToUserDate(DateTime dt)
+        private void CancelLoad()
         {
-            return SettingsService.ConvertToUserTime(dt.ToUniversalTime()).Date;
+            loadCts?.Cancel();
         }
 
-        private void ApplyClientFilters()
+        /// <summary>
+        /// Several full passes over a potentially huge (40k+) row set — cheap individually,
+        /// but on Blazor WASM's single UI thread a long synchronous run blocks the renderer,
+        /// so Cancel can't even be clicked until it's done. Yielding between stages hands
+        /// control back to the browser so a pending Cancel click gets processed and this
+        /// bails out via ct.ThrowIfCancellationRequested() instead of running to completion.
+        /// Every stage computes into a local — nothing is written to a page field until
+        /// every stage has finished without cancelling, and then everything is committed in
+        /// one block. Without this, a cancellation partway through could leave filteredTasks
+        /// reflecting the new filter while taskDetailRows/summary/charts still showed the
+        /// previous one — a visibly inconsistent report with no indication anything was cut
+        /// short, instead of "showing whatever was there before this load started" as
+        /// intended.
+        /// </summary>
+        private async Task ApplyClientFiltersAsync(CancellationToken ct)
         {
-            filteredTasks = allTasks.Where(t =>
+            var newFilteredTasks = allTasks.Where(t =>
             {
-                var taskDate = ToUserDate(t.StartDate);
+                var taskDate = t.UserDate;
                 if (dateFrom.HasValue && taskDate < dateFrom.Value.Date) return false;
                 if (dateTo.HasValue && taskDate > dateTo.Value.Date) return false;
                 if (selectedProject != null && t.ProjectId != selectedProject.ProjectId) return false;
                 return true;
             }).OrderByDescending(t => t.StartDate).ToList();
 
-            taskDetailRows = BuildTaskDetailRows(filteredTasks)
+            ct.ThrowIfCancellationRequested();
+            await Task.Yield();
+
+            var newTaskDetailRows = BuildTaskDetailRows(newFilteredTasks)
                 .Where(RowDateInFilter)
                 .ToList();
 
-            CalculateSummary();
-            BuildChartData();
+            ct.ThrowIfCancellationRequested();
+            await Task.Yield();
+
+            var summary = ComputeSummary(newFilteredTasks, newTaskDetailRows);
+
+            ct.ThrowIfCancellationRequested();
+            await Task.Yield();
+
+            var newRawProjectData = ComputeRawProjectData(newFilteredTasks);
+            var (newPivoted, newPalette) = ComputeProjectMixChartFields(newRawProjectData, projectMixAxis);
+            var (newDailySeries, newDailyLabels, newDailyOptions) = ComputeDailyChartFields(newFilteredTasks, newRawProjectData);
+
+            // Nothing past this point can throw OperationCanceledException — commit atomically.
+            filteredTasks = newFilteredTasks;
+            taskDetailRows = newTaskDetailRows;
+            totalTimeFormatted = summary.TotalTimeFormatted;
+            topProjectName = summary.TopProjectName;
+            avgPerDayFormatted = summary.AvgPerDayFormatted;
+            durationTotalFormatted = summary.DurationTotalFormatted;
+            rawProjectData = newRawProjectData;
+            pivotedProjectChartData = newPivoted;
+            projectMixPalette = newPalette;
+            dailySeries = newDailySeries;
+            dailyLabels = newDailyLabels;
+            dailyChartOptions = newDailyOptions;
         }
 
         private bool RowDateInFilter(TrackedTask row)
         {
-            var taskDate = ToUserDate(row.StartDate);
+            var taskDate = row.UserDate;
             if (dateFrom.HasValue && taskDate < dateFrom.Value.Date) return false;
             if (dateTo.HasValue && taskDate > dateTo.Value.Date) return false;
             return true;
         }
 
-        private string FormatReportDate(DateTime dt)
-        {
-            var utc = dt.Kind == DateTimeKind.Utc ? dt : dt.ToUniversalTime();
-            return SettingsService.ConvertToUserTime(utc).ToString("MM/dd/yyyy");
-        }
+        private static string FormatReportDate(TrackedTask task) => task.UserDate.ToString("MM/dd/yyyy");
 
-        private void CalculateSummary()
+        private (string TotalTimeFormatted, string TopProjectName, string AvgPerDayFormatted, string DurationTotalFormatted)
+            ComputeSummary(List<TrackedTask> tasksForSummary, List<TrackedTask> detailRowsForSummary)
         {
-            var totalSeconds = filteredTasks.Sum(t => t.Duration.TotalSeconds);
-            totalTimeFormatted = FormatTime(totalSeconds);
+            var totalSeconds = tasksForSummary.Sum(t => t.Duration.TotalSeconds);
+            var totalTimeFormatted = FormatTime(totalSeconds);
 
             // Top project
-            var topProject = filteredTasks
+            var topProject = tasksForSummary
                 .Where(t => t.Project != null)
                 .GroupBy(t => t.Project!.Name)
                 .OrderByDescending(g => g.Sum(t => t.Duration.TotalSeconds))
                 .FirstOrDefault();
-            topProjectName = topProject?.Key ?? "None";
+            var topProjectName = topProject?.Key ?? "None";
 
             // Average per day
-            var distinctDays = filteredTasks.Select(t => ToUserDate(t.StartDate)).Distinct().Count();
-            if (distinctDays > 0)
-            {
-                avgPerDayFormatted = FormatTime(totalSeconds / distinctDays);
-            }
-            else
-            {
-                avgPerDayFormatted = "00:00";
-            }
+            var distinctDays = tasksForSummary.Select(t => t.UserDate).Distinct().Count();
+            var avgPerDayFormatted = distinctDays > 0
+                ? FormatTime(totalSeconds / distinctDays)
+                : "00:00";
 
             // Details-tab footer total.
-            durationTotalFormatted = WeekEntryGridRules.FormatDuration(TimeSpan.FromSeconds(
-                taskDetailRows.Sum(t => t.Duration.TotalSeconds)));
+            var durationTotalFormatted = WeekEntryGridRules.FormatDuration(TimeSpan.FromSeconds(
+                detailRowsForSummary.Sum(t => t.Duration.TotalSeconds)));
+
+            return (totalTimeFormatted, topProjectName, avgPerDayFormatted, durationTotalFormatted);
         }
 
-        private void BuildChartData()
+        /// <summary>
+        /// Flat per-project totals for the filtered range. Both the "Time by Project"
+        /// doughnut and the Daily Hours breakdown re-pivot this via ChartPivotRules so
+        /// Org/Project/Group grouping and coloring stay identical between the two charts
+        /// (and match the Dashboard's equivalent card).
+        /// </summary>
+        private List<ProjectDataItem> ComputeRawProjectData(List<TrackedTask> tasksForProjectData)
         {
-            // Flat per-project totals for the filtered range. Both the "Time by Project"
-            // doughnut and the Daily Hours breakdown re-pivot this via ChartPivotRules so
-            // Org/Project/Group grouping and coloring stay identical between the two charts
-            // (and match the Dashboard's equivalent card).
-            rawProjectData = filteredTasks
+            return tasksForProjectData
                 .GroupBy(t => t.Project?.ProjectId ?? "None")
                 .Select(g =>
                 {
@@ -657,9 +845,15 @@ namespace My.Client.Pages.Tyme
 
                 var adjustment = task.ManagerAdjustment;
                 var isAlias = task.AdjustmentKind == "Alias";
+                // adjustment.StartDate is always a UTC instant from the server (there's no
+                // all-day concept for a manager adjustment) — but EF/JSON deserialization can
+                // leave Kind as Unspecified rather than Utc. .ToUniversalTime() on an
+                // Unspecified value reinterprets it through the machine's LOCAL timezone,
+                // which is wrong here (same bug class fixed in TrackedTask's own
+                // constructor) — SpecifyKind just relabels the already-correct UTC value.
                 var startUtc = adjustment.StartDate.Kind == DateTimeKind.Utc
                     ? adjustment.StartDate
-                    : adjustment.StartDate.ToUniversalTime();
+                    : DateTime.SpecifyKind(adjustment.StartDate, DateTimeKind.Utc);
 
                 rows.Add(new TrackedTask
                 {
@@ -667,6 +861,7 @@ namespace My.Client.Pages.Tyme
                     Details = adjustment.Details,
                     Duration = adjustment.Duration,
                     StartDate = startUtc,
+                    UserDate = SettingsService.ConvertToUserTime(startUtc).Date,
                     EndDate = adjustment.Duration > TimeSpan.Zero
                         ? startUtc + adjustment.Duration
                         : null,
@@ -703,6 +898,13 @@ namespace My.Client.Pages.Tyme
         private async Task OnActiveReportTabChanged(int index)
         {
             activeReportTab = index;
+            // Commit the tab-switch itself (header highlight, panel visibility) as its own
+            // render before anything else — otherwise whatever heavy work the now-visible
+            // panel does (e.g. the Details grid's virtualization measuring itself after being
+            // hidden) runs in the same synchronous pass as the click, so the tab appears to
+            // hang instead of switching immediately and then catching up.
+            StateHasChanged();
+            await Task.Yield();
             try
             {
                 await LocalStorage.SetItemAsync(ActiveTabStorageKey, activeReportTab);
@@ -727,7 +929,7 @@ namespace My.Client.Pages.Tyme
                 if (canViewTeamReports)
                 {
                     sb.AppendLine(
-                        $"\"{Escape(FormatReportDate(task.StartDate))}\"," +
+                        $"\"{Escape(FormatReportDate(task))}\"," +
                         $"\"{Escape(task.UserName ?? "Unknown")}\"," +
                         $"\"{Escape(project)}\"," +
                         $"\"{Escape(task.Details)}\"," +
@@ -736,7 +938,7 @@ namespace My.Client.Pages.Tyme
                 else
                 {
                     sb.AppendLine(
-                        $"\"{Escape(FormatReportDate(task.StartDate))}\"," +
+                        $"\"{Escape(FormatReportDate(task))}\"," +
                         $"\"{Escape(project)}\"," +
                         $"\"{Escape(task.Details)}\"," +
                         duration);

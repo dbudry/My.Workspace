@@ -1123,6 +1123,18 @@ namespace My.Shared.Constants
                 /// <summary>GET — other users' tasks for Reports when team-report viewing is allowed.</summary>
                 public const string GetTeamReports = $"{Api}/teamreports";
 
+                /// <summary>GET — row count for the same GetTeamReports filter, no page data.</summary>
+                public const string GetTeamReportsCount = $"{Api}/teamreports/count";
+
+                /// <summary>
+                /// Page size for GetTeamReports when no ProjectId narrows the query
+                /// ("all employees" + a wide date range). This is a bulk-export-style pull, not
+                /// a UI grid, so it uses its own size instead of
+                /// <see cref="My.Shared.Dtos.Paging.ListQueryParameters.MaxPageSize"/> (50,
+                /// tuned for on-screen paging — far too many round trips here).
+                /// </summary>
+                public const int TeamReportsPageSize = 5_000;
+
                 /// <summary>GET — Manager:Tyme entity-centric table extract for Data Extraction.</summary>
                 public const string GetTymeDataExtraction = $"{Api}/dataextraction";
 
@@ -1132,16 +1144,61 @@ namespace My.Shared.Constants
                 public static string ConstructUrlForTeamReports(
                     DateTime? from,
                     DateTime? to,
-                    IEnumerable<string>? userIds = null)
+                    IEnumerable<string>? userIds = null,
+                    string? projectId = null,
+                    int pageNumber = 1)
                 {
                     var url = ConstructUrlWithDateRange(GetTeamReports, from, to);
-                    if (userIds == null) return url;
-                    var ids = userIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
-                    if (ids.Count == 0) return url;
-                    var joined = string.Join(",", ids.Select(Uri.EscapeDataString));
-                    return url.Contains('?', StringComparison.Ordinal)
-                        ? $"{url}&UserIds={joined}"
-                        : $"{url}?UserIds={joined}";
+                    var ids = userIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList() ?? new List<string>();
+                    if (ids.Count > 0)
+                    {
+                        var joined = string.Join(",", ids.Select(Uri.EscapeDataString));
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&UserIds={joined}"
+                            : $"{url}?UserIds={joined}";
+                    }
+
+                    if (!string.IsNullOrEmpty(projectId))
+                    {
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&ProjectId={Uri.EscapeDataString(projectId)}"
+                            : $"{url}?ProjectId={Uri.EscapeDataString(projectId)}";
+                    }
+
+                    if (pageNumber > 1)
+                    {
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&PageNumber={pageNumber}"
+                            : $"{url}?PageNumber={pageNumber}";
+                    }
+
+                    return url;
+                }
+
+                public static string ConstructUrlForTeamReportsCount(
+                    DateTime? from,
+                    DateTime? to,
+                    IEnumerable<string>? userIds = null,
+                    string? projectId = null)
+                {
+                    var url = ConstructUrlWithDateRange(GetTeamReportsCount, from, to);
+                    var ids = userIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList() ?? new List<string>();
+                    if (ids.Count > 0)
+                    {
+                        var joined = string.Join(",", ids.Select(Uri.EscapeDataString));
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&UserIds={joined}"
+                            : $"{url}?UserIds={joined}";
+                    }
+
+                    if (!string.IsNullOrEmpty(projectId))
+                    {
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&ProjectId={Uri.EscapeDataString(projectId)}"
+                            : $"{url}?ProjectId={Uri.EscapeDataString(projectId)}";
+                    }
+
+                    return url;
                 }
 
                 public static string ConstructUrlForTymeDataExtraction(
