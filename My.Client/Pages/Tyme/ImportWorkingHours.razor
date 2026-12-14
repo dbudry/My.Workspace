@@ -1,0 +1,201 @@
+@page "/tyme/import-workinghours"
+@* Tyme module surface. Requires a Tyme-scoped role (even for global Admins). *@
+@attribute [Authorize(Policy = "Tyme:User:Scoped")]
+
+@using My.Shared.Rules
+
+<PageTitle>Import from WorkingHours</PageTitle>
+
+<PageHeader Title="Import from WorkingHours"
+            Description="Bring time entries from a WorkingHours export (.xlsx or .csv) into Tyme. You review everything before anything is saved." />
+
+@if (phase == Phase.Upload)
+{
+    <SectionCard Title="1. Choose your export">
+        <MudText Typo="Typo.body2" Class="mb-3">
+            In WorkingHours choose Export, keep the columns Day, Start, End, Work unit description, Duration and Task,
+            and save as Excel or CSV. Times are read in your Tyme time zone (@timeZone.Id).
+        </MudText>
+
+        <InputFile OnChange="OnFileChosenAsync" accept=".xlsx,.csv" disabled="@isBusy" />
+
+        @if (isBusy)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-3" />
+            <MudText Typo="Typo.caption">Reading the file and checking it against your existing entries…</MudText>
+        }
+
+        @if (fileError is not null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-3">@fileError</MudAlert>
+        }
+    </SectionCard>
+}
+else if (phase == Phase.Review)
+{
+    <SectionCard Title="@($"2. Match tasks to projects — {fileName}")"
+                 Description="Each WorkingHours task becomes a Tyme project. Tasks with no match are imported without a project; pick one now if you want it assigned.">
+        <MudStack Spacing="2">
+            @foreach (var label in taskLabels)
+            {
+                var current = projectByTask.TryGetValue(label, out var cur) ? cur : null;
+                var taskName = label;
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3" Class="flex-wrap">
+                    <MudText Style="min-width: 16rem;">
+                        @label
+                        <MudText Typo="Typo.caption" Inline="true" Class="ml-1">(@plan.Count(p => string.Equals(p.Row.TaskLabel, taskName, StringComparison.OrdinalIgnoreCase)) rows)</MudText>
+                    </MudText>
+                    <MudSelect T="string" Value="@current" ValueChanged="@(v => OnProjectChanged(taskName, v))"
+                               Label="Tyme project" Dense="true" Variant="Variant.Outlined" Style="min-width: 22rem; max-width: 30rem;">
+                        <MudSelectItem T="string" Value="@((string?)null)">No project</MudSelectItem>
+                        @foreach (var project in projects)
+                        {
+                            <MudSelectItem T="string" Value="@project.ProjectId">@project.DisplayName</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudStack>
+            }
+        </MudStack>
+    </SectionCard>
+
+    <SectionCard Title="3. Review entries">
+        <MudStack Row="true" Spacing="2" Class="mb-3 flex-wrap" AlignItems="AlignItems.Center">
+            <MudChip T="string" Color="Color.Success" Size="Size.Small">@CountOf(RowStatus.Ready) ready</MudChip>
+            @if (CountOf(RowStatus.AlreadyInTyme) > 0)
+            {
+                <MudChip T="string" Size="Size.Small">@CountOf(RowStatus.AlreadyInTyme) already in Tyme</MudChip>
+            }
+            @if (CountOf(RowStatus.RepeatedInFile) > 0)
+            {
+                <MudChip T="string" Size="Size.Small">@CountOf(RowStatus.RepeatedInFile) repeated in file</MudChip>
+            }
+            @if (CountOf(RowStatus.OverLimit) > 0)
+            {
+                <MudChip T="string" Color="Color.Warning" Size="Size.Small">@CountOf(RowStatus.OverLimit) too long</MudChip>
+            }
+            @if (CountOf(RowStatus.SubmittedMonth) > 0)
+            {
+                <MudChip T="string" Color="Color.Error" Size="Size.Small">@CountOf(RowStatus.SubmittedMonth) in submitted months</MudChip>
+            }
+            @if (CountOf(RowStatus.Error) > 0)
+            {
+                <MudChip T="string" Color="Color.Error" Size="Size.Small">@CountOf(RowStatus.Error) with errors</MudChip>
+            }
+        </MudStack>
+
+        <MudStack Row="true" Spacing="2" Class="mb-3 flex-wrap">
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="IncludeAllReady">Select only ready rows</MudButton>
+            @if (CountOf(RowStatus.OverLimit) > 0)
+            {
+                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="CapAllOverLimit">Cap all too-long rows at 23:59</MudButton>
+            }
+        </MudStack>
+
+        <MudStack Row="true" Spacing="2" Class="mb-3 flex-wrap" AlignItems="AlignItems.Center">
+            <MudSelect T="RowStatus?" Value="@statusFilter" ValueChanged="OnStatusFilterChanged"
+                       Label="Status" Dense="true" Variant="Variant.Outlined" Clearable="true"
+                       Style="min-width: 14rem;">
+                @foreach (var status in Enum.GetValues<RowStatus>().Where(st => CountOf(st) > 0))
+                {
+                    <MudSelectItem T="RowStatus?" Value="@((RowStatus?)status)">@StatusLabel(status) (@CountOf(status))</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="string" Value="@projectFilter" ValueChanged="OnProjectFilterChanged"
+                       Label="Project" Dense="true" Variant="Variant.Outlined" Clearable="true"
+                       Style="min-width: 18rem;">
+                @foreach (var option in ProjectFilterOptions)
+                {
+                    <MudSelectItem T="string" Value="@option.Key">@option.Label (@option.Count)</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSwitch T="bool" Value="@problemsOnly" ValueChanged="OnProblemsOnlyChanged"
+                       Label="Only rows needing attention" Color="Color.Primary" />
+            <MudText Typo="Typo.caption">Showing @VisiblePlan.Count of @plan.Count rows</MudText>
+        </MudStack>
+
+        <MudTable @ref="reviewTable" Items="@VisiblePlan" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="25"
+                  T="PlannedRow">
+            <HeaderContent>
+                <MudTh>Import</MudTh>
+                <MudTh><MudTableSortLabel T="PlannedRow" SortBy="@(r => r.Row.RowNumber)">Row</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="PlannedRow" SortBy="@(r => r.StartUtc ?? DateTime.MaxValue)">Start</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="PlannedRow" SortBy="@(r => DurationFor(r))">Hours</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="PlannedRow" SortBy="@(r => r.Row.Name ?? "")">Name</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="PlannedRow" SortBy="@(r => ProjectLabel(r))">Project</MudTableSortLabel></MudTh>
+                <MudTh><MudTableSortLabel T="PlannedRow" SortBy="@(r => (int)r.Status)">Status</MudTableSortLabel></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Import">
+                    <MudCheckBox T="bool" Value="@context.Include" ValueChanged="@(v => SetInclude(context, v))"
+                                 Disabled="@(!context.CanInclude)" Dense="true" />
+                </MudTd>
+                <MudTd DataLabel="Row">@context.Row.RowNumber</MudTd>
+                <MudTd DataLabel="Start">@(context.Row.HasErrors ? "—" : context.Row.StartLocal.ToString("ddd MMM d yyyy h:mm tt"))</MudTd>
+                <MudTd DataLabel="Hours">@(context.Row.HasErrors ? "—" : DurationFor(context).TotalHours.ToString("0.##"))</MudTd>
+                <MudTd DataLabel="Name">@context.Row.Name</MudTd>
+                <MudTd DataLabel="Project">@ProjectLabel(context)</MudTd>
+                <MudTd DataLabel="Status">
+                    <MudTooltip Text="@context.StatusText">
+                        <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@StatusLabel(context.Status)</MudChip>
+                    </MudTooltip>
+                    @if (context.Status == RowStatus.Ready && context.Row.Warnings.Count > 0)
+                    {
+                        <MudTooltip Text="@context.StatusText">
+                            <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Size="Size.Small" Color="Color.Warning" />
+                        </MudTooltip>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 25, 50, 100 }" />
+            </PagerContent>
+        </MudTable>
+
+        <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center" Class="mt-4 flex-wrap">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ImportAsync"
+                       Disabled="@(!Included.Any())">
+                Import @Included.Count() entries (@IncludedHours.ToString("0.##") h)
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" OnClick="StartOver">Choose a different file</MudButton>
+        </MudStack>
+    </SectionCard>
+}
+else if (phase == Phase.Importing)
+{
+    <SectionCard Title="Importing…">
+        <MudProgressLinear Value="@progressDone" Max="@progressTotal" Color="Color.Primary" Class="mb-2" />
+        <MudText>@progressDone of @progressTotal entries</MudText>
+        <MudText Typo="Typo.caption">Entries are saved one at a time, so a large file takes a little while. You can stop at any point; what is already saved stays.</MudText>
+        <MudButton Variant="Variant.Outlined" Class="mt-3" OnClick="CancelImport">Stop</MudButton>
+    </SectionCard>
+}
+else
+{
+    <SectionCard Title="Import finished">
+        <MudAlert Severity="@(failedRows.Count == 0 && !wasCancelled ? Severity.Success : Severity.Warning)" Class="mb-3">
+            Imported @importedCount of @progressTotal entries@(wasCancelled ? " (stopped early)" : "")@(failedRows.Count > 0 ? $"; {failedRows.Count} failed" : "").
+        </MudAlert>
+
+        @if (failedRows.Count > 0)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mb-1">Entries that could not be saved</MudText>
+            <MudTable Items="@failedRows" Dense="true" Breakpoint="Breakpoint.Sm" T="FailedRow">
+                <HeaderContent>
+                    <MudTh>Row</MudTh>
+                    <MudTh>Name</MudTh>
+                    <MudTh>Reason</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Row">@context.RowNumber</MudTd>
+                    <MudTd DataLabel="Name">@context.Name</MudTd>
+                    <MudTd DataLabel="Reason">@context.Reason</MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+
+        <MudStack Row="true" Spacing="3" Class="mt-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="tyme/tasks">View tasks</MudButton>
+            <MudButton Variant="Variant.Outlined" OnClick="StartOver">Import another file</MudButton>
+        </MudStack>
+    </SectionCard>
+}
