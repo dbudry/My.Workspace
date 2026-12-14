@@ -15,6 +15,7 @@ public class CreatePotentialDtoValidator : AbstractValidator<CreatePotentialDto>
             .MaximumLength(200).WithMessage("Potential name can't exceed 200 characters.");
 
         RuleFor(x => x.Description).MaximumLength(DescriptionMaxLength);
+        RuleFor(x => x.NextAction).MaximumLength(CrmNextActionRules.TextMaxLength);
 
         RuleFor(x => x.CrmStageId)
             .NotEmpty().WithMessage("Stage is required.")
@@ -31,6 +32,8 @@ public class CreatePotentialDtoValidator : AbstractValidator<CreatePotentialDto>
         RuleFor(x => x.OrganizationId).MaximumLength(450);
         RuleFor(x => x.ContactId).MaximumLength(450);
         RuleFor(x => x.RelationshipType).Custom(RelationshipTypeValidation.AddOptionalFailure);
+        RuleFor(x => x.Source).MaximumLength(CrmPickListRules.ItemMaxLength);
+        RuleFor(x => x.LostReason).MaximumLength(CrmPickListRules.ItemMaxLength);
     }
 }
 
@@ -115,12 +118,30 @@ public class SaveCrmRelationshipTypesDtoValidator : AbstractValidator<SaveCrmRel
     }
 }
 
+public class SaveCrmPickListDtoValidator : AbstractValidator<SaveCrmPickListDto>
+{
+    public SaveCrmPickListDtoValidator()
+    {
+        RuleFor(x => x.Items).NotNull();
+    }
+}
+
 public class SaveCrmNotifyUsersDtoValidator : AbstractValidator<SaveCrmNotifyUsersDto>
 {
     public SaveCrmNotifyUsersDtoValidator()
     {
         RuleFor(x => x.UserIds).NotNull();
         RuleForEach(x => x.UserIds).NotEmpty().MaximumLength(CrmNotifyRecipientRules.UserIdMaxLength);
+    }
+}
+
+public class CrmStaleSettingsDtoValidator : AbstractValidator<CrmStaleSettingsDto>
+{
+    public CrmStaleSettingsDtoValidator()
+    {
+        RuleFor(x => x.Days)
+            .InclusiveBetween(CrmStaleRules.MinDays, CrmStaleRules.MaxDays)
+            .WithMessage($"Days must be between {CrmStaleRules.MinDays} and {CrmStaleRules.MaxDays}.");
     }
 }
 
@@ -140,6 +161,43 @@ public class MoveCrmAttachmentStageDtoValidator : AbstractValidator<MoveCrmAttac
     public MoveCrmAttachmentStageDtoValidator()
     {
         RuleFor(x => x.CrmStageId).NotEmpty().WithMessage("Stage is required.").MaximumLength(450);
+    }
+}
+
+public class SetNextActionDtoValidator : AbstractValidator<SetNextActionDto>
+{
+    public SetNextActionDtoValidator()
+    {
+        RuleFor(x => x.NextAction).MaximumLength(CrmNextActionRules.TextMaxLength);
+    }
+}
+
+public class BulkUpdatePotentialsDtoValidator : AbstractValidator<BulkUpdatePotentialsDto>
+{
+    public const int MaxPotentials = 200;
+
+    public BulkUpdatePotentialsDtoValidator()
+    {
+        RuleFor(x => x.PotentialIds)
+            .NotNull()
+            .Must(ids => ids != null && ids.Count > 0).WithMessage("Choose at least one potential.")
+            .Must(ids => ids == null || ids.Count <= MaxPotentials).WithMessage($"Choose at most {MaxPotentials} potentials at a time.");
+        RuleForEach(x => x.PotentialIds).NotEmpty().MaximumLength(450);
+        RuleFor(x => x)
+            .Must(x => !string.IsNullOrWhiteSpace(x.CrmStageId) || !string.IsNullOrWhiteSpace(x.OwnerUserId))
+            .WithMessage("Choose a stage or an owner.");
+        RuleFor(x => x.CrmStageId).MaximumLength(450);
+        RuleFor(x => x.OwnerUserId).MaximumLength(CrmNotifyRecipientRules.UserIdMaxLength);
+        RuleFor(x => x.LostReason).MaximumLength(CrmPickListRules.ItemMaxLength);
+    }
+}
+
+public class MovePotentialStageDtoValidator : AbstractValidator<MovePotentialStageDto>
+{
+    public MovePotentialStageDtoValidator()
+    {
+        RuleFor(x => x.CrmStageId).NotEmpty().WithMessage("Stage is required.").MaximumLength(450);
+        RuleFor(x => x.LostReason).MaximumLength(CrmPickListRules.ItemMaxLength);
     }
 }
 

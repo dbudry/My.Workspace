@@ -64,6 +64,111 @@ public partial class CrmFunctions
         }).ToList());
     }
 
+    [Function("GetCrmLostReasons")]
+    public async Task<IActionResult> GetLostReasonsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmlostreasons")] HttpRequestData req)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        return new OkObjectResult(await LostReasonsAsync());
+    }
+
+    [Function("SaveCrmLostReasons")]
+    public Task<IActionResult> SaveLostReasonsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "crmlostreasons")] HttpRequestData req) =>
+        SavePickListAsync(
+            req,
+            Constants.SettingKeys.CrmLostReasons,
+            "lost reason",
+            db.Potentials.AsNoTracking().Select(p => p.LostReason),
+            "JSON array of reasons a CRM potential can be lost.");
+
+    [Function("GetCrmSources")]
+    public async Task<IActionResult> GetSourcesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmsources")] HttpRequestData req)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        return new OkObjectResult(await SourcesAsync());
+    }
+
+    [Function("SaveCrmSources")]
+    public Task<IActionResult> SaveSourcesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "crmsources")] HttpRequestData req) =>
+        SavePickListAsync(
+            req,
+            Constants.SettingKeys.CrmSources,
+            "source",
+            db.Potentials.AsNoTracking().Select(p => p.Source),
+            "JSON array of places a CRM potential can come from.");
+
+    private async Task<IActionResult> SavePickListAsync(
+        HttpRequestData req,
+        string settingKey,
+        string label,
+        IQueryable<string?> usedValues,
+        string description)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireScopedCrm(principal, out _, Constants.Roles.Manager) is { } denied)
+            return denied;
+
+        var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, savePickListValidator);
+        if (error != null) return error;
+
+        var proposed = CrmPickListRules.Clean(dto!.Items);
+        var usageRows = await usedValues
+            .Where(value => value != null && value != "")
+            .GroupBy(value => value!)
+            .Select(group => new { Name = group.Key, Count = group.Count() })
+            .ToListAsync();
+        var usage = usageRows.ToDictionary(row => row.Name, row => row.Count, StringComparer.OrdinalIgnoreCase);
+        var problem = CrmPickListRules.ValidateUpdate(label, proposed, usage);
+        if (problem != null)
+            return new BadRequestObjectResult(problem);
+
+        await UpsertSettingAsync(settingKey, CrmPickListRules.Serialize(proposed), description);
+        await db.SaveChangesAsync();
+        return new OkObjectResult(proposed);
+    }
+
+    [Function("GetCrmStaleDays")]
+    public async Task<IActionResult> GetStaleDaysAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmstaledays")] HttpRequestData req)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        return new OkObjectResult(new CrmStaleSettingsDto { Days = await StaleDaysAsync() });
+    }
+
+    [Function("SaveCrmStaleDays")]
+    public async Task<IActionResult> SaveStaleDaysAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "crmstaledays")] HttpRequestData req)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireScopedCrm(principal, out _, Constants.Roles.Manager) is { } denied)
+            return denied;
+
+        var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, staleSettingsValidator);
+        if (error != null) return error;
+
+        await UpsertSettingAsync(
+            Constants.SettingKeys.CrmStaleDays,
+            dto!.Days.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "Days without activity before an open CRM potential is stale.");
+        await db.SaveChangesAsync();
+        return new OkObjectResult(new CrmStaleSettingsDto { Days = dto.Days });
+    }
+
+    private async Task<int> StaleDaysAsync()
+    {
+        var value = await db.AppSettings.AsNoTracking()
+            .Where(s => s.Key == Constants.SettingKeys.CrmStaleDays)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync();
+        return CrmStaleRules.ParseDays(value);
+    }
+
     [Function("GetCrmNotifyUsers")]
     public async Task<IActionResult> GetNotifyUsersAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmnotifyusers")] HttpRequestData req)

@@ -1,0 +1,29 @@
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Why was "@PotentialName" lost?</MudText>
+        <MudSelect T="string" @bind-Value="reason" Label="Lost reason" Variant="Variant.Outlined" Required="true">
+            @foreach (var item in Reasons)
+            {
+                <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
+            }
+        </MudSelect>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@string.IsNullOrEmpty(reason)"
+                   OnClick="Submit">Mark as lost</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public string PotentialName { get; set; } = "";
+    [Parameter] public List<string> Reasons { get; set; } = new();
+
+    private string? reason;
+
+    private void Submit() => MudDialog.Close(DialogResult.Ok(reason));
+    private void Cancel() => MudDialog.Cancel();
+}

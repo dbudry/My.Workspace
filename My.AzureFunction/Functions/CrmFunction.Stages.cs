@@ -84,6 +84,15 @@ public partial class CrmFunctions
         if (await StageNameTakenAsync(dto.Name, stage.CrmStageId))
             return new BadRequestObjectResult($"A stage named \"{dto.Name.Trim()}\" already exists.");
 
+        if (!string.Equals(stage.Outcome, outcome, StringComparison.Ordinal)
+            && await db.Potentials.AnyAsync(row => row.CrmStageId == stage.CrmStageId))
+        {
+            return new ObjectResult("Cannot change the outcome of a stage that potentials are in. Move them to another stage first.")
+            {
+                StatusCode = 409
+            };
+        }
+
         stage.Name = dto.Name.Trim();
         stage.DefaultProbability = dto.DefaultProbability;
         stage.Outcome = outcome;

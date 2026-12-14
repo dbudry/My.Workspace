@@ -10,19 +10,23 @@
 
 <FilterBar>
     <ChildContent>
-        <MudSelect T="string" Value="stageFilter" ValueChanged="OnStageChanged" Label="Stage"
-                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true" Style="width:14rem;">
+        <MudSelect T="string" Value="prefs.StageId" ValueChanged="OnStageChanged" Label="Stage"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true" Style="width:13rem;">
             @foreach (var stage in stages)
             {
                 <MudSelectItem T="string" Value="@stage.CrmStageId">@stage.Name</MudSelectItem>
             }
         </MudSelect>
-        <MudTextField @bind-Value="search" Label="Search" Variant="Variant.Outlined" Margin="Margin.Dense"
-                      Immediate="false" OnBlur="ReloadAsync" Style="flex:1 1 auto; width:16rem; min-width:12rem;" />
-        <MudSwitch T="bool" Value="includeArchived" Label="View Archived" Color="Color.Secondary"
-                   ValueChanged="@OnIncludeArchivedChanged" />
+        <MudTextField T="string" Value="search" ValueChanged="OnSearchChanged" Label="Search" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Immediate="true" DebounceInterval="300"
+                      Style="flex:1 1 auto; width:14rem; min-width:10rem;" />
+        <CrmViewControls Prefs="prefs" Owners="owners" Accounts="accounts" ShowGroup="true" ShowArchived="true"
+                         OnServerChanged="OnServerChangedAsync" OnViewChanged="OnViewChangedAsync" />
     </ChildContent>
     <Actions>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
+                   Disabled="@(items.Count == 0)" OnClick="ExportAsync">Export CSV</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ViewKanban" Href="crm/board">Board view</MudButton>
         @if (canEdit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
@@ -37,29 +41,126 @@
 }
 else if (items.Count == 0)
 {
-    <MudText Typo="Typo.body2">No potentials.</MudText>
+    <MudText Typo="Typo.body2">
+        @(prefs.StaleOnly || prefs.MineOnly || prefs.OverdueOnly || !string.IsNullOrEmpty(prefs.StageId)
+            || !string.IsNullOrEmpty(prefs.OwnerId) || !string.IsNullOrEmpty(prefs.OrganizationId) || !string.IsNullOrWhiteSpace(search)
+            ? "No potentials match the filters."
+            : "No potentials.")
+    </MudText>
 }
 else
 {
-    <MudTable Items="items" Hover="true" Dense="true"
-              OnRowClick="@((TableRowClickEventArgs<PotentialListItemDto> args) => Open(args.Item))">
-        <HeaderContent>
-            <MudTh>Account</MudTh>
-            <MudTh>Potential</MudTh>
-            <MudTh>Contact</MudTh>
-            <MudTh>Stage</MudTh>
-            <MudTh>Probability</MudTh>
-            <MudTh>Amount</MudTh>
-            <MudTh>Forecast close</MudTh>
-        </HeaderContent>
-        <RowTemplate>
-            <MudTd DataLabel="Account">@context.OrganizationName</MudTd>
-            <MudTd DataLabel="Potential">@context.Name</MudTd>
-            <MudTd DataLabel="Contact">@context.ContactName</MudTd>
-            <MudTd DataLabel="Stage">@context.StageName</MudTd>
-            <MudTd DataLabel="Probability">@(context.Probability)%</MudTd>
-            <MudTd DataLabel="Amount">@(context.Amount?.ToString("C"))</MudTd>
-            <MudTd DataLabel="Forecast close">@(context.ExpectedCloseDate?.ToString("yyyy-MM-dd"))</MudTd>
-        </RowTemplate>
-    </MudTable>
+    @if (selected.Count > 0)
+    {
+        <MudPaper Outlined="true" Class="pa-2 mb-2 d-flex align-center flex-wrap" Style="gap:8px;">
+            <MudText Typo="Typo.subtitle2">@selected.Count selected</MudText>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="BulkAsync">
+                @(canManage ? "Move stage or change owner" : "Move stage")
+            </MudButton>
+            <MudButton Size="Size.Small" OnClick="ClearSelection">Clear</MudButton>
+        </MudPaper>
+    }
+    else
+    {
+        <MudText Typo="Typo.caption" Class="mb-1">
+            @items.Count @(items.Count == 1 ? "potential" : "potentials") · @items.Sum(item => item.Amount ?? 0m).ToString("C0")
+        </MudText>
+    }
+
+    <div class="crm-grid @(canEdit ? "crm-grid-select" : "")">
+        <div class="crm-head">
+            @if (canEdit)
+            {
+                <div class="crm-cell-check">
+                    <MudCheckBox T="bool" Value="AllSelected" ValueChanged="OnToggleAll" Size="Size.Small"
+                                 Color="Color.Primary" aria-label="Select all" />
+                </div>
+            }
+            <button type="button" class="crm-head-btn" @onclick="@(() => SortBy(CrmListViewRules.SortName))">@HeadLabel("Potential", CrmListViewRules.SortName)</button>
+            <button type="button" class="crm-head-btn" @onclick="@(() => SortBy(CrmListViewRules.SortStage))">@HeadLabel("Stage · Owner", CrmListViewRules.SortStage)</button>
+            <button type="button" class="crm-head-btn" @onclick="@(() => SortBy(CrmListViewRules.SortNextAction))">@HeadLabel("Next action", CrmListViewRules.SortNextAction)</button>
+            <button type="button" class="crm-head-btn crm-right" @onclick="@(() => SortBy(CrmListViewRules.SortCloseDate))">@HeadLabel("Forecast close", CrmListViewRules.SortCloseDate)</button>
+            <button type="button" class="crm-head-btn crm-right" @onclick="@(() => SortBy(CrmListViewRules.SortAmount))">@HeadLabel("Amount", CrmListViewRules.SortAmount)</button>
+            <div></div>
+        </div>
+
+        @foreach (var group in groups)
+        {
+            @if (!string.IsNullOrEmpty(group.Title))
+            {
+                <div class="crm-group">
+                    <MudText Typo="Typo.subtitle2">
+                        @group.Title
+                        <span class="mud-text-secondary"> · @group.Items.Count · @group.Items.Sum(item => item.Amount ?? 0m).ToString("C0")</span>
+                    </MudText>
+                </div>
+            }
+            @foreach (var item in group.Items)
+            {
+                var overdue = CrmNextActionRules.IsOverdue(item.NextActionDue, item.StageOutcome, DateTime.Today);
+                var stale = CrmStaleRules.IsStale(item.LastActivityAt, item.StageOutcome, DateTimeOffset.UtcNow, staleDays);
+                <div class="crm-row" role="link" tabindex="0"
+                     @onclick="@(() => Open(item))"
+                     @onkeydown="@(e => OnRowKey(e, item))">
+                    @if (canEdit)
+                    {
+                        <div class="crm-cell-check" @onclick:stopPropagation="true">
+                            <MudCheckBox T="bool" Value="@selected.Contains(item.PotentialId)"
+                                         ValueChanged="@((bool on) => OnToggle(item, on))" Size="Size.Small"
+                                         Color="Color.Primary" aria-label="@($"Select {item.Name}")" />
+                        </div>
+                    }
+                    <div class="crm-cell crm-cell-main">
+                        <div class="crm-line crm-name-line">
+                            <MudText Typo="Typo.subtitle2" Class="crm-name">@item.Name</MudText>
+                            @if (stale)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning"
+                                         title="@($"No activity in {staleDays} days")">Stale</MudChip>
+                            }
+                            @if (overdue)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Error">Overdue</MudChip>
+                            }
+                        </div>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary crm-line">@AccountLine(item)</MudText>
+                    </div>
+                    <div class="crm-cell">
+                        <MudText Typo="Typo.body2" Class="crm-line">@item.StageName · @(item.Probability)%</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary crm-line">@(string.IsNullOrWhiteSpace(item.OwnerName) ? "No owner" : item.OwnerName)</MudText>
+                    </div>
+                    <div class="crm-cell">
+                        @if (!string.IsNullOrWhiteSpace(item.NextAction))
+                        {
+                            <MudText Typo="Typo.body2" Color="@(overdue ? Color.Error : Color.Default)" Class="crm-line">@item.NextAction</MudText>
+                            @if (item.NextActionDue.HasValue)
+                            {
+                                <MudText Typo="Typo.caption" Color="@(overdue ? Color.Error : Color.Default)" Class="crm-line">Due @item.NextActionDue.Value.ToString("yyyy-MM-dd")</MudText>
+                            }
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary crm-line">No next action</MudText>
+                        }
+                    </div>
+                    <div class="crm-cell crm-right">
+                        <MudText Typo="Typo.body2" Class="crm-line">@(item.ExpectedCloseDate?.ToString("yyyy-MM-dd"))</MudText>
+                    </div>
+                    <div class="crm-cell crm-right">
+                        <MudText Typo="Typo.subtitle2" Class="crm-line">@(item.Amount?.ToString("C0"))</MudText>
+                    </div>
+                    <div class="crm-cell-menu" @onclick:stopPropagation="true">
+                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true"
+                                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                            <MudMenuItem OnClick="@(() => Open(item))">Open</MudMenuItem>
+                            @if (canEdit && !item.IsArchived)
+                            {
+                                <MudMenuItem OnClick="@(() => EditNextActionAsync(item))">Next action…</MudMenuItem>
+                            }
+                        </MudMenu>
+                    </div>
+                </div>
+            }
+        }
+    </div>
 }

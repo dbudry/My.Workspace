@@ -552,6 +552,18 @@
                     }
                 </SectionCard>
             </MudTabPanel>
+
+            <MudTabPanel Text="CRM" Icon="@Icons.Material.Filled.Handshake">
+                <SectionCard Title="Reminder emails">
+                    <MudSwitch T="bool" Value="crmReminderEmailsEnabled" Label="Email owners about due next actions"
+                               Color="Color.Primary" Class="mb-2"
+                               ValueChanged="@((bool v) => crmReminderEmailsEnabled = v)" />
+                    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
+                        When enabled, each potential owner gets one email a day (13:00 UTC) listing their open potentials
+                        with a next action due today or overdue. Off by default. Email must be configured on the server.
+                    </MudText>
+                </SectionCard>
+            </MudTabPanel>
         </MudTabs>
 
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings"

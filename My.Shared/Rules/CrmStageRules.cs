@@ -55,8 +55,16 @@ public static class CrmStageRules
         actualClose ?? forecastClose;
 
     /// <summary>
-    /// Fills today only when the stage changes into a closed outcome and the date is empty.
-    /// A later save that clears the date, or a move back to an open stage, keeps what was sent.
+    /// Actual close date after a board or bulk move. A closed stage keeps an existing date or takes today.
+    /// An open stage clears it.
+    /// </summary>
+    public static DateTime? ResolveActualCloseOnMove(string? newOutcome, DateTime? current, DateTime today) =>
+        IsClosed(newOutcome) ? (current?.Date ?? today.Date) : null;
+
+    /// <summary>
+    /// Actual close date after a form save. An open stage never has one, so a reopened potential loses
+    /// its old date. A closed stage keeps the date sent, and takes today when the stage just changed
+    /// into a closed outcome and no date was sent.
     /// </summary>
     public static DateTime? ResolveActualClose(
         bool stageChanged,
@@ -64,7 +72,9 @@ public static class CrmStageRules
         DateTime? requested,
         DateTime today)
     {
-        if (stageChanged && IsClosed(newOutcome) && requested == null)
+        if (!IsClosed(newOutcome))
+            return null;
+        if (stageChanged && requested == null)
             return today.Date;
         return requested?.Date;
     }

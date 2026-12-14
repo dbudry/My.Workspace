@@ -29,9 +29,23 @@ public partial class Potential
     [CascadingParameter] private Task<AuthenticationState> AuthStateTask { get; set; } = null!;
 
     private bool IsNew => string.IsNullOrEmpty(PotentialId) || PotentialId == "new";
+
+    /// <summary>An archived potential is read-only until a Manager restores it. The server enforces the same.</summary>
+    private bool canEdit => hasEditRole && !isArchived;
+
+    /// <summary>Editing a contact's own record needs Organizations Editor, not just CRM Editor.</summary>
+    private bool canEditContact => canEdit && hasOrganizationsEditRole;
+
+    /// <summary>The contact the saved potential has. Only that contact can be edited from this page.</summary>
+    private string? savedContactId;
+
+    /// <summary>Actual close only applies to a closed stage. The server clears it on an open one.</summary>
+    private bool IsClosedStage =>
+        CrmStageRules.IsClosed(stages.FirstOrDefault(item => item.CrmStageId == stageId)?.Outcome);
     private bool loading = true;
     private bool saving;
-    private bool canEdit;
+    private bool hasEditRole;
+    private bool hasOrganizationsEditRole;
     private bool canPost;
     private bool canManage;
     private bool isArchived;
@@ -42,6 +56,15 @@ public partial class Potential
     private decimal? amount;
     private DateTime? expectedClose;
     private DateTime? actualClose;
+    private string? source;
+    private string? lostReason;
+    private List<string> sources = new();
+    private List<string> lostReasons = new();
+    private string? ownerUserId;
+    private string? ownerName;
+    private List<CrmNotifyUserDto> crmUsers = new();
+    private string? nextAction;
+    private DateTime? nextActionDue;
     private string? organizationId;
     private string? organizationName;
     private string? contactChoice;
@@ -52,6 +75,13 @@ public partial class Potential
     private string newContactTitle = "";
     private string newContactPhone = "";
     private string newContactEmail = "";
+    private bool editingContact;
+    private bool savingContact;
+    private string editContactName = "";
+    private string editContactType = "";
+    private string editContactTitle = "";
+    private string editContactPhone = "";
+    private string editContactEmail = "";
     private string? createdByName;
     private string? modifiedByName;
     private string createdLabel = "";
@@ -66,6 +96,8 @@ public partial class Potential
     private IReadOnlyList<string> contactTypes = ContactTypeRules.DefaultTypes;
     private List<ContactDto> contacts = new();
     private List<PotentialStatusDto> statuses = new();
+    private List<PotentialStageChangeDto> stageChanges = new();
+    private DateTimeOffset? createdAt;
     private List<CrmDiscussionDto> discussions = new();
     private List<CrmAttachmentDto> attachments = new();
     private readonly List<UploadCrmAttachmentDto> pendingFiles = new();
@@ -77,12 +109,17 @@ public partial class Potential
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthStateTask).User;
-        canEdit = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Editor);
+        hasEditRole = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Editor);
+        hasOrganizationsEditRole = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Organizations, Constants.Roles.Editor);
         canPost = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.User);
         canManage = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Manager);
         contactTypes = await ContactTypeOptions.GetAsync(AppSettings);
         newContactType = ContactTypeOptions.DefaultForNew(contactTypes);
         stages = await Crm.StagesAsync() ?? new();
+        sources = await Crm.PickListAsync(Constants.API.Crm.Sources) ?? new();
+        lostReasons = await Crm.PickListAsync(Constants.API.Crm.LostReasons) ?? new();
+        if (canManage && !IsNew)
+            crmUsers = await Crm.NotifyUsersAsync() ?? new();
         relationshipTypes = await Crm.RelationshipTypesAsync() ?? new();
         if (relationshipTypes.Count > 0
             && relationshipTypes.All(type => !string.Equals(type.Name, newRelationshipType, StringComparison.OrdinalIgnoreCase)))
@@ -127,15 +164,24 @@ public partial class Potential
             amount = detail.Amount;
             expectedClose = detail.ExpectedCloseDate;
             actualClose = detail.ActualCloseDate;
+            nextAction = detail.NextAction;
+            nextActionDue = detail.NextActionDue;
+            source = detail.Source;
+            lostReason = detail.LostReason;
+            ownerUserId = detail.OwnerUserId;
+            ownerName = detail.OwnerName;
             organizationId = detail.OrganizationId;
             organizationName = detail.OrganizationName;
             contactChoice = detail.ContactId;
+            savedContactId = detail.ContactId;
             relationshipType = detail.RelationshipType ?? "";
             isArchived = detail.IsArchived;
             createdByName = detail.CreatedByName;
             modifiedByName = detail.ModifiedByName;
             createdLabel = detail.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
             modifiedLabel = detail.UpdatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
+            createdAt = detail.CreatedAt;
+            stageChanges = detail.StageChanges;
             statuses = detail.Statuses;
             discussions = detail.Discussions;
             attachments = detail.Attachments;
@@ -149,6 +195,21 @@ public partial class Potential
         }
     }
 
+    private IReadOnlyList<CrmActivityItem> ActivityItems =>
+        CrmActivityRules.Build(createdAt, createdByName, stageChanges, statuses, discussions, attachments);
+
+    private static Color ActivityColor(string kind) => kind switch
+    {
+        CrmActivityRules.StageChange => Color.Primary,
+        CrmActivityRules.Discussion => Color.Info,
+        CrmActivityRules.Attachment => Color.Secondary,
+        CrmActivityRules.Created => Color.Success,
+        _ => Color.Default
+    };
+
+    private bool IsLostStage =>
+        string.Equals(stages.FirstOrDefault(item => item.CrmStageId == stageId)?.Outcome, CrmStageRules.ClosedLost, StringComparison.Ordinal);
+
     private Task OnStageChanged(string? value)
     {
         if (value == stageId)
@@ -158,6 +219,8 @@ public partial class Potential
         var stage = stages.FirstOrDefault(item => item.CrmStageId == value);
         if (stage != null)
             probability = stage.DefaultProbability;
+        if (!CrmStageRules.IsClosed(stage?.Outcome))
+            actualClose = null;
         return Task.CompletedTask;
     }
 
@@ -183,6 +246,7 @@ public partial class Potential
 
     private Task OnContactChanged(string? value)
     {
+        editingContact = false;
         contactChoice = value;
         if (value == NewContactChoice || string.IsNullOrEmpty(value))
         {
@@ -201,6 +265,66 @@ public partial class Potential
         var contact = contacts.FirstOrDefault(item => item.ContactId == contactChoice);
         if (contact != null)
             contact.RelationshipType = string.IsNullOrEmpty(relationshipType) ? null : relationshipType;
+    }
+
+    private void StartEditContact()
+    {
+        var contact = contacts.FirstOrDefault(item => item.ContactId == contactChoice);
+        if (contact == null)
+            return;
+        editContactName = contact.Name;
+        editContactType = contact.ContactType ?? ContactTypeOptions.DefaultForNew(contactTypes);
+        editContactTitle = contact.Title ?? "";
+        editContactPhone = contact.PhoneNumber ?? "";
+        editContactEmail = contact.Email ?? "";
+        editingContact = true;
+    }
+
+    private void CancelEditContact() => editingContact = false;
+
+    private async Task SaveContactAsync()
+    {
+        if (string.IsNullOrWhiteSpace(editContactName))
+        {
+            Snackbar.Add("Contact name is required.", Severity.Warning);
+            return;
+        }
+
+        savingContact = true;
+        try
+        {
+            var response = await Crm.UpdateContactAsync(new UpdateContactDto
+            {
+                ContactId = contactChoice!,
+                Name = editContactName.Trim(),
+                Title = editContactTitle,
+                PhoneNumber = editContactPhone,
+                Email = editContactEmail,
+                ContactType = editContactType,
+                RelationshipType = string.IsNullOrEmpty(relationshipType) ? null : relationshipType
+            });
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                Snackbar.Add(ApiErrorBodyRules.Format(body, "Couldn't save the contact."), Severity.Error);
+                return;
+            }
+
+            var saved = await response.Content.ReadFromJsonAsync<ContactDto>();
+            var index = contacts.FindIndex(item => item.ContactId == contactChoice);
+            if (saved != null && index >= 0)
+                contacts[index] = saved;
+            editingContact = false;
+            Snackbar.Add("Contact saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.AddApiError(ex, "Couldn't save the contact.");
+        }
+        finally
+        {
+            savingContact = false;
+        }
     }
 
     private async Task LoadContactsAsync()
@@ -225,6 +349,12 @@ public partial class Potential
         if (string.IsNullOrEmpty(stageId))
         {
             Snackbar.Add("Stage is required.", Severity.Warning);
+            return;
+        }
+
+        if (IsLostStage && string.IsNullOrWhiteSpace(lostReason))
+        {
+            Snackbar.Add("Choose a lost reason before closing a potential as lost.", Severity.Warning);
             return;
         }
 
@@ -263,6 +393,10 @@ public partial class Potential
                     Amount = amount,
                     ExpectedCloseDate = expectedClose,
                     ActualCloseDate = actualClose,
+                    NextAction = nextAction,
+                    NextActionDue = nextActionDue,
+                    Source = source,
+                    LostReason = IsLostStage ? lostReason : null,
                     OrganizationId = organizationId,
                     ContactId = savedContactId,
                     RelationshipType = sentRelationship
@@ -273,6 +407,7 @@ public partial class Potential
                 response = await Crm.UpdateAsync(new UpdatePotentialDto
                 {
                     PotentialId = PotentialId!,
+                    OwnerUserId = ownerUserId,
                     Name = name.Trim(),
                     Description = description,
                     CrmStageId = stageId,
@@ -280,6 +415,10 @@ public partial class Potential
                     Amount = amount,
                     ExpectedCloseDate = expectedClose,
                     ActualCloseDate = actualClose,
+                    NextAction = nextAction,
+                    NextActionDue = nextActionDue,
+                    Source = source,
+                    LostReason = IsLostStage ? lostReason : null,
                     OrganizationId = organizationId,
                     ContactId = savedContactId,
                     RelationshipType = sentRelationship

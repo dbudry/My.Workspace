@@ -19,6 +19,7 @@ public partial class Settings
     private List<CrmStageDto> stages = new();
     private List<CrmRelationshipTypeDto> relationshipTypes = new();
     private List<CrmNotifyUserDto> notifyUsers = new();
+    private int staleDays = CrmStaleRules.DefaultDays;
     private string newStageName = "";
     private int newStagePercent;
     private string newStageOutcome = CrmStageRules.Open;
@@ -36,6 +37,38 @@ public partial class Settings
         stages = await Crm.StagesAsync() ?? new();
         relationshipTypes = await Crm.RelationshipTypesAsync() ?? new();
         notifyUsers = await Crm.NotifyUsersAsync() ?? new();
+        staleDays = await Crm.StaleDaysAsync();
+    }
+
+    private async Task SaveStaleDaysAsync()
+    {
+        if (staleDays < CrmStaleRules.MinDays || staleDays > CrmStaleRules.MaxDays)
+        {
+            Snackbar.Add($"Days must be between {CrmStaleRules.MinDays} and {CrmStaleRules.MaxDays}.", Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var response = await Crm.SaveStaleDaysAsync(staleDays);
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await ReadMessage(response, "Couldn't save the stale days."), Severity.Error);
+                staleDays = await Crm.StaleDaysAsync();
+                return;
+            }
+
+            Snackbar.Add("Stale days saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.AddApiError(ex, "Couldn't save the stale days.");
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
     private async Task SaveNotifyUsersAsync()
@@ -82,6 +115,8 @@ public partial class Settings
             if (!response.IsSuccessStatusCode)
             {
                 Snackbar.Add(await ReadMessage(response, "Couldn't save the stage."), Severity.Error);
+                // Show what is stored, not the rejected edit.
+                stages = await Crm.StagesAsync() ?? stages;
                 return;
             }
 

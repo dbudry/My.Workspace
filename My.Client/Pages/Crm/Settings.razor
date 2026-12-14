@@ -1,5 +1,7 @@
 @page "/crm/settings"
 @attribute [Authorize(Policy = "Crm:Manager:Scoped")]
+@using My.Client.Components.Crm
+@using My.Shared.Constants
 @using My.Shared.Dtos.Crm
 @using My.Shared.Rules
 
@@ -108,6 +110,23 @@ else
                 }
             </tbody>
         </SettingsListTable>
+    </SectionCard>
+
+    <CrmPickListCard Title="Lost reasons" Noun="lost reason" Route="@Constants.API.Crm.LostReasons"
+                     Help="Required when a potential moves to a Closed Lost stage. A reason in use cannot be removed." />
+
+    <CrmPickListCard Title="Sources" Noun="source" Route="@Constants.API.Crm.Sources"
+                     Help="Where a potential came from. Optional on each potential. A source in use cannot be removed." />
+
+    <SectionCard Title="Stale potentials">
+        <MudText Typo="Typo.body2" Class="mb-2">
+            An open potential is stale when nothing has happened on it for this many days. An edit, status, discussion post or attachment counts as activity.
+        </MudText>
+        <MudNumericField T="int" @bind-Value="staleDays" Label="Days without activity" Variant="Variant.Outlined"
+                         Margin="Margin.Dense" Min="@CrmStaleRules.MinDays" Max="@CrmStaleRules.MaxDays"
+                         Disabled="@busy" Style="width:14rem;" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="ml-2 mt-1"
+                   Disabled="@busy" OnClick="SaveStaleDaysAsync">Save</MudButton>
     </SectionCard>
 
     <SectionCard Title="Discussion emails">

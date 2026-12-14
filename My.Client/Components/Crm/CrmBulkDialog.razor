@@ -1,0 +1,70 @@
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Change @Count @(Count == 1 ? "potential" : "potentials"). Leave a choice empty to keep it as it is.</MudText>
+        <MudSelect T="string" Value="stageId" ValueChanged="@(value => stageId = value)" Label="Move to stage"
+                   Variant="Variant.Outlined" Clearable="true" Class="mb-3">
+            @foreach (var stage in Stages)
+            {
+                <MudSelectItem T="string" Value="@stage.CrmStageId">@stage.Name</MudSelectItem>
+            }
+        </MudSelect>
+        @if (NeedsReason)
+        {
+            <MudSelect T="string" @bind-Value="reason" Label="Lost reason" Variant="Variant.Outlined" Required="true" Class="mb-3">
+                @foreach (var item in LostReasons)
+                {
+                    <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        @if (CanChangeOwner)
+        {
+            <MudSelect T="string" @bind-Value="ownerId" Label="Change owner to" Variant="Variant.Outlined" Clearable="true">
+                @foreach (var owner in Owners)
+                {
+                    <MudSelectItem T="string" Value="@owner.UserId">@owner.Name</MudSelectItem>
+                }
+            </MudSelect>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanSubmit)" OnClick="Submit">Apply</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public int Count { get; set; }
+    [Parameter] public List<CrmStageDto> Stages { get; set; } = new();
+    [Parameter] public List<string> LostReasons { get; set; } = new();
+    [Parameter] public List<CrmNotifyUserDto> Owners { get; set; } = new();
+    /// <summary>Only a CRM Manager can change owners.</summary>
+    [Parameter] public bool CanChangeOwner { get; set; }
+
+    private string? stageId;
+    private string? reason;
+    private string? ownerId;
+
+    private bool NeedsReason =>
+        CrmBoardRules.NeedsLostReason(Stages.FirstOrDefault(stage => stage.CrmStageId == stageId)?.Outcome);
+
+    private bool CanSubmit =>
+        (!string.IsNullOrEmpty(stageId) || !string.IsNullOrEmpty(ownerId))
+        && (!NeedsReason || !string.IsNullOrEmpty(reason));
+
+    private void Submit() =>
+        MudDialog.Close(DialogResult.Ok(new BulkUpdatePotentialsDto
+        {
+            CrmStageId = string.IsNullOrEmpty(stageId) ? null : stageId,
+            LostReason = NeedsReason ? reason : null,
+            OwnerUserId = string.IsNullOrEmpty(ownerId) ? null : ownerId
+        }));
+
+    private void Cancel() => MudDialog.Cancel();
+}

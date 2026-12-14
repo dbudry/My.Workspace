@@ -21,6 +21,20 @@ namespace My.DAL.Models
 
         public decimal? Amount { get; set; }
 
+        /// <summary>What happens next on this potential. Blank when nobody has set it.</summary>
+        [MaxLength(200)]
+        public string? NextAction { get; set; }
+
+        public DateTime? NextActionDue { get; set; }
+
+        /// <summary>Where the lead came from. A name from the Sources list in CRM settings.</summary>
+        [MaxLength(100)]
+        public string? Source { get; set; }
+
+        /// <summary>Why the deal was lost. Set only while the stage outcome is Closed Lost.</summary>
+        [MaxLength(100)]
+        public string? LostReason { get; set; }
+
         public DateTime? ExpectedCloseDate { get; set; }
 
         public DateTime? ActualCloseDate { get; set; }
@@ -55,6 +69,8 @@ namespace My.DAL.Models
         public DateTimeOffset UpdatedAt { get; set; }
 
         public ICollection<PotentialStatus> Statuses { get; set; } = new List<PotentialStatus>();
+
+        public ICollection<PotentialStageChange> StageChanges { get; set; } = new List<PotentialStageChange>();
 
         public ICollection<CrmDiscussion> Discussions { get; set; } = new List<CrmDiscussion>();
 

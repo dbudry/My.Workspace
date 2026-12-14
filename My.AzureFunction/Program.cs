@@ -89,6 +89,7 @@ var host = new HostBuilder()
         services.AddSingleton<TymeSubmitMailer>();
         // Scoped: they depend on the DbContext (per-request).
         services.AddScoped<SubmissionGridService>();
+        services.AddScoped<CrmReminderService>();
         services.AddScoped<TymeSubmitNotifier>();
         services.AddScoped<UnsubmittedReminderService>();
         // Scoped because it depends on the DbContext (per-request).

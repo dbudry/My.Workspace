@@ -1,3 +1,4 @@
+using My.Shared.Rules;
 using System.Text.Json.Serialization;
 using My.Shared.Serialization;
 
@@ -40,12 +41,24 @@ public class SaveCrmRelationshipTypesDto
     public List<CrmRelationshipTypeDto> Types { get; set; } = new();
 }
 
+/// <summary>A name-only list, used for lost reasons and sources.</summary>
+public class SaveCrmPickListDto
+{
+    public List<string> Items { get; set; } = new();
+}
+
 public class CrmNotifyUserDto
 {
     public string UserId { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Email { get; set; }
     public bool Selected { get; set; }
+}
+
+/// <summary>Days without activity before an open potential is stale.</summary>
+public class CrmStaleSettingsDto
+{
+    public int Days { get; set; } = CrmStaleRules.DefaultDays;
 }
 
 public class SaveCrmNotifyUsersDto
@@ -68,6 +81,15 @@ public class PotentialListItemDto
     public decimal? Amount { get; set; }
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? ExpectedCloseDate { get; set; }
+    public string? NextAction { get; set; }
+    [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
+    public DateTime? NextActionDue { get; set; }
+    public string? OwnerUserId { get; set; }
+    public string? OwnerName { get; set; }
+    public string? Source { get; set; }
+    public string? LostReason { get; set; }
+    /// <summary>Newest of the last edit, status, discussion post or attachment.</summary>
+    public DateTimeOffset? LastActivityAt { get; set; }
     public bool IsArchived { get; set; }
 }
 
@@ -79,6 +101,8 @@ public class PotentialDetailDto : PotentialListItemDto
     public string? RelationshipType { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+    /// <summary>Stage moves, newest first. Filled on the detail response only.</summary>
+    public List<PotentialStageChangeDto> StageChanges { get; set; } = new();
     public string? CreatedByName { get; set; }
     public string? ModifiedByName { get; set; }
     public List<PotentialStatusDto> Statuses { get; set; } = new();
@@ -97,15 +121,24 @@ public class CreatePotentialDto
     public DateTime? ExpectedCloseDate { get; set; }
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? ActualCloseDate { get; set; }
+    public string? NextAction { get; set; }
+    [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
+    public DateTime? NextActionDue { get; set; }
     public string? OrganizationId { get; set; }
     public string? ContactId { get; set; }
     /// <summary>Null leaves the contact's type unchanged. Blank clears it.</summary>
     public string? RelationshipType { get; set; }
+    /// <summary>Optional. Must be a name from the Sources list.</summary>
+    public string? Source { get; set; }
+    /// <summary>Required when the stage outcome is Closed Lost. Must be a name from the Lost reasons list.</summary>
+    public string? LostReason { get; set; }
 }
 
 public class UpdatePotentialDto : CreatePotentialDto
 {
     public string PotentialId { get; set; } = "";
+    /// <summary>Null or blank keeps the current owner. Only a CRM Manager can change it.</summary>
+    public string? OwnerUserId { get; set; }
 }
 
 public class SetPotentialArchivedDto
@@ -124,6 +157,14 @@ public class PotentialStatusDto
     public string Body { get; set; } = "";
     public string? CreatedByName { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class PotentialStageChangeDto
+{
+    public string? FromStageName { get; set; }
+    public string ToStageName { get; set; } = "";
+    public DateTimeOffset ChangedAt { get; set; }
+    public string? ChangedByName { get; set; }
 }
 
 public class CreatePotentialStatusDto
@@ -173,6 +214,40 @@ public class UploadCrmAttachmentDto
     public string? CrmStageId { get; set; }
 }
 
+/// <summary>Sets or clears a potential's next action. Both fields blank clears it.</summary>
+public class SetNextActionDto
+{
+    public string? NextAction { get; set; }
+    [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
+    public DateTime? NextActionDue { get; set; }
+}
+
+/// <summary>Moves several potentials to a stage and/or gives them an owner.</summary>
+public class BulkUpdatePotentialsDto
+{
+    public List<string> PotentialIds { get; set; } = new();
+    /// <summary>Blank leaves the stage alone.</summary>
+    public string? CrmStageId { get; set; }
+    /// <summary>Required when the target stage outcome is Closed Lost.</summary>
+    public string? LostReason { get; set; }
+    /// <summary>Blank leaves the owner alone. Only a CRM Manager can change owners.</summary>
+    public string? OwnerUserId { get; set; }
+}
+
+public class BulkPotentialsResultDto
+{
+    public int Updated { get; set; }
+    public int Skipped { get; set; }
+}
+
+/// <summary>Moves a potential to another stage from the pipeline board.</summary>
+public class MovePotentialStageDto
+{
+    public string CrmStageId { get; set; } = "";
+    /// <summary>Required when the target stage outcome is Closed Lost.</summary>
+    public string? LostReason { get; set; }
+}
+
 public class MoveCrmAttachmentStageDto
 {
     public string CrmStageId { get; set; } = "";
@@ -210,8 +285,30 @@ public class CrmDashboardStageDto
     public decimal ExpectedRevenue { get; set; }
 }
 
+public class CrmDashboardForecastDto
+{
+    public string Label { get; set; } = "";
+    public int Count { get; set; }
+    public decimal ForecastRevenue { get; set; }
+    public decimal ExpectedRevenue { get; set; }
+}
+
 public class CrmDashboardDto
 {
     public List<CrmDashboardStageDto> Stages { get; set; } = new();
+    /// <summary>Open potentials, amount times probability.</summary>
     public decimal OpenExpectedRevenue { get; set; }
+    public int OpenCount { get; set; }
+    /// <summary>Open potentials, amounts added up as entered.</summary>
+    public decimal OpenForecastRevenue { get; set; }
+    public int WonCount { get; set; }
+    public int LostCount { get; set; }
+    /// <summary>Won share of won plus lost, in percent. Null until something closes.</summary>
+    public decimal? WinRatePercent { get; set; }
+    public decimal? AverageDaysToClose { get; set; }
+    public int OverdueCount { get; set; }
+    public int StaleCount { get; set; }
+    /// <summary>The stale threshold in days that StaleCount used.</summary>
+    public int StaleDays { get; set; } = CrmStaleRules.DefaultDays;
+    public List<CrmDashboardForecastDto> ForecastByMonth { get; set; } = new();
 }

@@ -141,6 +141,7 @@
                                  Expanded="@navAccordion.IsBuiltInExpanded(SidebarNavAccordionState.BuiltInCrmKey)"
                                  ExpandedChanged="@(e => OnNavGroupExpanded(SidebarNavAccordionState.BuiltInCrmKey, e))">
                         <MudNavLink Href="crm" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Handshake">CRM</MudNavLink>
+                        <MudNavLink Href="crm/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ViewKanban">Board</MudNavLink>
                         <MudNavLink Href="crm/report" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Reporting</MudNavLink>
                         @if (hasCrmManager)
                         {

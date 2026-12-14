@@ -46,13 +46,63 @@ public partial class CrmFunctions
             ExpectedRevenue = RoundWeighted(row.Weighted)
         }).ToList();
 
-        var openWeighted = rollups
-            .Where(row => !CrmStageRules.IsClosed(row.Outcome))
-            .Sum(row => row.Weighted);
+        var openRollups = rollups.Where(row => !CrmStageRules.IsClosed(row.Outcome)).ToList();
+        var openWeighted = openRollups.Sum(row => row.Weighted);
+
+        // Plain columns only. Stale is counted in SQL below, so no per-row activity subqueries here.
+        var metricRows = await db.Potentials.AsNoTracking()
+            .Where(potential => !potential.IsArchived)
+            .Select(potential => new
+            {
+                Outcome = potential.Stage!.Outcome,
+                potential.Amount,
+                potential.Probability,
+                potential.ExpectedCloseDate,
+                potential.ActualCloseDate,
+                potential.CreatedAt,
+                potential.NextAction,
+                potential.NextActionDue
+            })
+            .ToListAsync();
+        var metrics = metricRows.Select(row => new CrmMetricPotential(
+            row.Outcome,
+            row.Amount ?? 0m,
+            row.Probability,
+            row.ExpectedCloseDate,
+            row.ActualCloseDate,
+            row.CreatedAt,
+            row.NextActionDue,
+            !string.IsNullOrWhiteSpace(row.NextAction))).ToList();
+        // The browser sends its own calendar day so "overdue" matches the list and the board.
+        var today = TryReadToday(req.Query["today"]) ?? DateTime.UtcNow.Date;
+        var staleDays = await StaleDaysAsync();
+        var staleCutoff = CrmStaleRules.Cutoff(DateTimeOffset.UtcNow, staleDays);
+        var staleCount = await db.Potentials.AsNoTracking()
+            .Where(potential => !potential.IsArchived)
+            .Where(CrmPotentialQueries.IsStale(staleCutoff))
+            .CountAsync();
+
         return new OkObjectResult(new CrmDashboardDto
         {
             Stages = stages,
-            OpenExpectedRevenue = RoundWeighted(openWeighted)
+            OpenExpectedRevenue = RoundWeighted(openWeighted),
+            OpenCount = openRollups.Sum(row => row.Count),
+            OpenForecastRevenue = openRollups.Sum(row => row.Forecast),
+            WonCount = rollups.Where(row => row.Outcome == CrmStageRules.ClosedWon).Sum(row => row.Count),
+            LostCount = rollups.Where(row => row.Outcome == CrmStageRules.ClosedLost).Sum(row => row.Count),
+            WinRatePercent = CrmMetricsRules.WinRatePercent(metrics),
+            AverageDaysToClose = CrmMetricsRules.AverageDaysToClose(metrics),
+            OverdueCount = CrmMetricsRules.OverdueCount(metrics, today),
+            StaleCount = staleCount,
+            StaleDays = staleDays,
+            ForecastByMonth = CrmMetricsRules.ForecastByMonth(metrics, today)
+                .Select(bucket => new CrmDashboardForecastDto
+                {
+                    Label = bucket.Label,
+                    Count = bucket.Count,
+                    ForecastRevenue = bucket.Total,
+                    ExpectedRevenue = bucket.Weighted
+                }).ToList()
         });
     }
 
@@ -128,6 +178,15 @@ public partial class CrmFunctions
 
     private static decimal RoundWeighted(decimal weighted) =>
         Math.Round(weighted / 100m, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>The caller's calendar day (yyyy-MM-dd). Blank, malformed or more than a day off UTC gives null.</summary>
+    internal static DateTime? TryReadToday(string? value)
+    {
+        if (!DateTime.TryParseExact(value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var parsed))
+            return null;
+        return Math.Abs((parsed.Date - DateTime.UtcNow.Date).TotalDays) <= 1 ? parsed.Date : null;
+    }
 
     private static bool TryParseDate(string? value, out DateTime? date, out string? error)
     {

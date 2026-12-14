@@ -1,0 +1,110 @@
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+@* Sort, group and filter choices shared by the CRM list and board.
+   Stage, mine, stale and archived change what the server returns. The rest only change what shows. *@
+<MudSelect T="string" Value="Prefs.OwnerId" ValueChanged="OnOwnerChanged" Label="Owner"
+           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true" Style="width:13rem;">
+    <MudSelectItem T="string" Value="@CrmListViewRules.NoOwner">No owner</MudSelectItem>
+    @foreach (var owner in Owners)
+    {
+        <MudSelectItem T="string" Value="@owner.Key">@owner.Value</MudSelectItem>
+    }
+</MudSelect>
+<MudSelect T="string" Value="Prefs.OrganizationId" ValueChanged="OnAccountChanged" Label="Account"
+           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true" Style="width:14rem;">
+    @foreach (var account in Accounts)
+    {
+        <MudSelectItem T="string" Value="@account.Key">@account.Value</MudSelectItem>
+    }
+</MudSelect>
+<MudSelect T="string" Value="Prefs.Sort" ValueChanged="OnSortChanged" Label="Sort by"
+           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width:13rem;">
+    @foreach (var option in CrmListViewRules.SortOptions)
+    {
+        <MudSelectItem T="string" Value="@option.Key">@option.Label</MudSelectItem>
+    }
+</MudSelect>
+@if (ShowGroup)
+{
+    <MudSelect T="string" Value="Prefs.Group" ValueChanged="OnGroupChanged" Label="Group by"
+               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width:12rem;">
+        @foreach (var option in CrmListViewRules.GroupOptions)
+        {
+            <MudSelectItem T="string" Value="@option.Key">@option.Label</MudSelectItem>
+        }
+    </MudSelect>
+}
+<MudSwitch T="bool" Value="Prefs.MineOnly" Label="My potentials" Color="Color.Secondary"
+           ValueChanged="OnMineChanged" />
+<MudSwitch T="bool" Value="Prefs.OverdueOnly" Label="Overdue" Color="Color.Secondary"
+           ValueChanged="OnOverdueChanged" />
+<MudSwitch T="bool" Value="Prefs.StaleOnly" Label="Stale only" Color="Color.Secondary"
+           ValueChanged="OnStaleChanged" />
+@if (ShowArchived)
+{
+    <MudSwitch T="bool" Value="Prefs.IncludeArchived" Label="View Archived" Color="Color.Secondary"
+               ValueChanged="OnArchivedChanged" />
+}
+
+@code {
+    [Parameter, EditorRequired] public CrmViewPrefs Prefs { get; set; } = new();
+    /// <summary>Owner choices as user id and name.</summary>
+    [Parameter] public IReadOnlyList<KeyValuePair<string, string>> Owners { get; set; } = [];
+    /// <summary>Account choices as organization id and name.</summary>
+    [Parameter] public IReadOnlyList<KeyValuePair<string, string>> Accounts { get; set; } = [];
+    [Parameter] public bool ShowGroup { get; set; }
+    [Parameter] public bool ShowArchived { get; set; }
+    /// <summary>A choice that changes what the server returns (mine, stale, archived).</summary>
+    [Parameter] public EventCallback OnServerChanged { get; set; }
+    /// <summary>A choice that only changes what shows (owner, account, overdue, sort, group).</summary>
+    [Parameter] public EventCallback OnViewChanged { get; set; }
+
+    private Task OnOwnerChanged(string? value)
+    {
+        Prefs.OwnerId = string.IsNullOrEmpty(value) ? null : value;
+        return OnViewChanged.InvokeAsync();
+    }
+
+    private Task OnAccountChanged(string? value)
+    {
+        Prefs.OrganizationId = string.IsNullOrEmpty(value) ? null : value;
+        return OnViewChanged.InvokeAsync();
+    }
+
+    private Task OnSortChanged(string? value)
+    {
+        Prefs.Sort = CrmListViewRules.NormalizeSort(value);
+        return OnViewChanged.InvokeAsync();
+    }
+
+    private Task OnGroupChanged(string? value)
+    {
+        Prefs.Group = CrmListViewRules.NormalizeGroup(value);
+        return OnViewChanged.InvokeAsync();
+    }
+
+    private Task OnOverdueChanged(bool value)
+    {
+        Prefs.OverdueOnly = value;
+        return OnViewChanged.InvokeAsync();
+    }
+
+    private Task OnMineChanged(bool value)
+    {
+        Prefs.MineOnly = value;
+        return OnServerChanged.InvokeAsync();
+    }
+
+    private Task OnStaleChanged(bool value)
+    {
+        Prefs.StaleOnly = value;
+        return OnServerChanged.InvokeAsync();
+    }
+
+    private Task OnArchivedChanged(bool value)
+    {
+        Prefs.IncludeArchived = value;
+        return OnServerChanged.InvokeAsync();
+    }
+}

@@ -35,6 +35,7 @@ namespace My.Client.Pages.Admin
         private bool allowManagerSubmitOnBehalf = ManagerSubmitOnBehalfRules.DefaultEnabled;
         private bool unsubmittedReminderEnabled = UnsubmittedReminderRules.DefaultEnabled;
         private bool allowUserTeamReports = TymeUserTeamReportsRules.DefaultEnabled;
+        private bool crmReminderEmailsEnabled = CrmReminderRules.DefaultEnabled;
         private bool allowManagerTimeCorrection = true;
         private string managerCorrectionMode = "Alias";
 
@@ -154,6 +155,9 @@ namespace My.Client.Pages.Admin
 
                     var reminderVal = settings.FirstOrDefault(s => s.Key == Constants.SettingKeys.TymeUnsubmittedReminderEnabled);
                     unsubmittedReminderEnabled = UnsubmittedReminderRules.IsEnabled(reminderVal?.Value);
+
+                    var crmReminderVal = settings.FirstOrDefault(s => s.Key == Constants.SettingKeys.CrmReminderEmailsEnabled);
+                    crmReminderEmailsEnabled = CrmReminderRules.IsEnabled(crmReminderVal?.Value);
 
                     var userTeamReportsVal = settings.FirstOrDefault(s => s.Key == Constants.SettingKeys.TymeAllowUserTeamReports);
                     allowUserTeamReports = TymeUserTeamReportsRules.IsEnabled(userTeamReportsVal?.Value);
@@ -476,6 +480,12 @@ namespace My.Client.Pages.Admin
                         Key = Constants.SettingKeys.TymeUnsubmittedReminderEnabled,
                         Value = unsubmittedReminderEnabled.ToString().ToLower(),
                         Description = "When enabled, Tyme managers can email an employee a reminder about unsubmitted months."
+                    },
+                    new()
+                    {
+                        Key = Constants.SettingKeys.CrmReminderEmailsEnabled,
+                        Value = crmReminderEmailsEnabled.ToString().ToLower(),
+                        Description = "When enabled, CRM potential owners get a daily email about due and overdue next actions."
                     },
                     new()
                     {

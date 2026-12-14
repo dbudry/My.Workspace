@@ -1,0 +1,91 @@
+@page "/crm/board"
+@attribute [Authorize(Policy = "CrmRead")]
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+<PageTitle>CRM board</PageTitle>
+
+<PageHeader Title="CRM board" />
+
+<FilterBar>
+    <ChildContent>
+        <MudTextField T="string" Value="search" ValueChanged="OnSearchChanged" Label="Search" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Immediate="true" DebounceInterval="300"
+                      Style="flex:1 1 auto; width:16rem; min-width:12rem;" />
+        <CrmViewControls Prefs="prefs" Owners="owners" Accounts="accounts"
+                         OnServerChanged="OnServerChangedAsync" OnViewChanged="OnViewChangedAsync" />
+    </ChildContent>
+    <Actions>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ViewList" Href="crm">List view</MudButton>
+        @if (canEdit)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       Href="crm/potential/new">New potential</MudButton>
+        }
+    </Actions>
+</FilterBar>
+
+@if (loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else
+{
+    @if (canEdit)
+    {
+        <MudText Typo="Typo.caption" Class="mb-2">Drag a card to another stage to move it. Probability follows the new stage. Sort by orders the cards inside each column.</MudText>
+    }
+    <MudDropContainer T="PotentialListItemDto" @ref="container" Items="items"
+                      ItemsSelector="InStage"
+                      ItemDropped="OnItemDroppedAsync"
+                      CanDrop="CanDropHere"
+                      Class="d-flex flex-row"
+                      Style="gap:12px; overflow-x:auto; align-items:flex-start; padding-bottom:8px;">
+        <ChildContent>
+            @foreach (var stage in stages)
+            {
+                var totals = CrmBoardRules.Totals(items.Where(item => item.CrmStageId == stage.CrmStageId));
+                <MudPaper Outlined="true" Class="pa-2" Style="min-width:17rem; width:17rem; flex:0 0 17rem;">
+                    <MudText Typo="Typo.subtitle2" Color="@StageColor(stage.Outcome)">@stage.Name</MudText>
+                    <MudText Typo="Typo.caption">
+                        @totals.Count @(totals.Count == 1 ? "potential" : "potentials") · @totals.Total.ToString("C0") · @totals.Weighted.ToString("C0") weighted
+                    </MudText>
+                    <MudDropZone T="PotentialListItemDto" Identifier="@stage.CrmStageId" Class="mt-2"
+                                 Style="min-height:6rem;" AllowReorder="false" />
+                </MudPaper>
+            }
+        </ChildContent>
+        <ItemRenderer>
+            <MudPaper Outlined="true" Class="pa-2 mb-2">
+                <MudLink Href="@($"crm/potential/{context.PotentialId}")" Typo="Typo.subtitle2">@context.Name</MudLink>
+                @if (!string.IsNullOrWhiteSpace(context.OrganizationName))
+                {
+                    <MudText Typo="Typo.caption" Style="display:block;">@context.OrganizationName</MudText>
+                }
+                <MudText Typo="Typo.body2">@(context.Amount?.ToString("C0") ?? "No amount") · @(context.Probability)%</MudText>
+                @if (!string.IsNullOrWhiteSpace(context.OwnerName))
+                {
+                    <MudText Typo="Typo.caption" Style="display:block;">@context.OwnerName</MudText>
+                }
+                @if (canEdit && !context.IsArchived)
+                {
+                    <MudIconButton Icon="@Icons.Material.Filled.EditCalendar" Size="Size.Small" Class="float-right"
+                                   title="Next action" aria-label="Next action"
+                                   OnClick="@(() => EditNextActionAsync(context))" />
+                }
+                @if (!string.IsNullOrWhiteSpace(context.NextAction))
+                {
+                    var overdue = CrmNextActionRules.IsOverdue(context.NextActionDue, context.StageOutcome, DateTime.Today);
+                    <MudText Typo="Typo.caption" Color="@(overdue ? Color.Error : Color.Default)" Style="display:block;">
+                        @context.NextAction@(context.NextActionDue.HasValue ? $" · {context.NextActionDue:yyyy-MM-dd}" : "")@(overdue ? " · overdue" : "")
+                    </MudText>
+                }
+                @if (CrmStaleRules.IsStale(context.LastActivityAt, context.StageOutcome, DateTimeOffset.UtcNow, staleDays))
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="mt-1"
+                             title="@($"No activity in {staleDays} days")">Stale</MudChip>
+                }
+            </MudPaper>
+        </ItemRenderer>
+    </MudDropContainer>
+}

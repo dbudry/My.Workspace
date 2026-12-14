@@ -33,8 +33,14 @@ public partial class CrmFunctions
     private readonly IValidator<ReorderCrmStagesDto> reorderStagesValidator;
     private readonly IValidator<SaveCrmRelationshipTypesDto> saveRelationshipTypesValidator;
     private readonly IValidator<SaveCrmNotifyUsersDto> saveNotifyUsersValidator;
+    private readonly IValidator<SaveCrmPickListDto> savePickListValidator;
+    private readonly IValidator<CrmStaleSettingsDto> staleSettingsValidator;
     private readonly IValidator<UploadCrmAttachmentDto> uploadAttachmentValidator;
     private readonly IValidator<MoveCrmAttachmentStageDto> moveAttachmentValidator;
+    private readonly IValidator<MovePotentialStageDto> moveStageValidator;
+    private readonly IValidator<SetNextActionDto> setNextActionValidator;
+    private readonly IValidator<BulkUpdatePotentialsDto> bulkUpdateValidator;
+    private readonly IValidator<UpdateContactDto> updateContactValidator;
     private readonly IValidator<CreateContactDto> createContactValidator;
 
     public CrmFunctions(
@@ -51,8 +57,14 @@ public partial class CrmFunctions
         IValidator<ReorderCrmStagesDto> reorderStagesValidator,
         IValidator<SaveCrmRelationshipTypesDto> saveRelationshipTypesValidator,
         IValidator<SaveCrmNotifyUsersDto> saveNotifyUsersValidator,
+        IValidator<SaveCrmPickListDto> savePickListValidator,
+        IValidator<CrmStaleSettingsDto> staleSettingsValidator,
         IValidator<UploadCrmAttachmentDto> uploadAttachmentValidator,
         IValidator<MoveCrmAttachmentStageDto> moveAttachmentValidator,
+        IValidator<MovePotentialStageDto> moveStageValidator,
+        IValidator<SetNextActionDto> setNextActionValidator,
+        IValidator<BulkUpdatePotentialsDto> bulkUpdateValidator,
+        IValidator<UpdateContactDto> updateContactValidator,
         IValidator<CreateContactDto> createContactValidator)
     {
         this.db = db;
@@ -68,8 +80,14 @@ public partial class CrmFunctions
         this.reorderStagesValidator = reorderStagesValidator;
         this.saveRelationshipTypesValidator = saveRelationshipTypesValidator;
         this.saveNotifyUsersValidator = saveNotifyUsersValidator;
+        this.savePickListValidator = savePickListValidator;
+        this.staleSettingsValidator = staleSettingsValidator;
         this.uploadAttachmentValidator = uploadAttachmentValidator;
         this.moveAttachmentValidator = moveAttachmentValidator;
+        this.moveStageValidator = moveStageValidator;
+        this.setNextActionValidator = setNextActionValidator;
+        this.bulkUpdateValidator = bulkUpdateValidator;
+        this.updateContactValidator = updateContactValidator;
         this.createContactValidator = createContactValidator;
     }
 
@@ -78,9 +96,11 @@ public partial class CrmFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmpotentials")] HttpRequestData req)
     {
         var principal = new ClaimsPrincipal(req.Identities);
-        if (AuthGates.RequireCrmRead(principal, out _) is { } denied) return denied;
+        if (AuthGates.RequireCrmRead(principal, out var userId) is { } denied) return denied;
 
         var query = HttpListQueryParser.ParseListQuery(req);
+        var mineOnly = string.Equals(req.Query["mine"], "true", StringComparison.OrdinalIgnoreCase);
+        var staleOnly = string.Equals(req.Query["stale"], "true", StringComparison.OrdinalIgnoreCase);
         var stageId = BlankToNull(req.Query["stage"]);
         var organizationId = BlankToNull(req.Query["organizationId"]);
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
@@ -90,6 +110,13 @@ public partial class CrmFunctions
             rows = rows.Where(p => p.CrmStageId == stageId);
         if (organizationId != null)
             rows = rows.Where(p => p.OrganizationId == organizationId);
+        if (mineOnly)
+            rows = rows.Where(p => p.OwnerUserId == userId);
+        if (staleOnly)
+        {
+            var cutoff = CrmStaleRules.Cutoff(DateTimeOffset.UtcNow, await StaleDaysAsync());
+            rows = rows.Where(CrmPotentialQueries.IsStale(cutoff));
+        }
         if (search != null)
             rows = rows.Where(p => p.Name.Contains(search));
 
@@ -100,9 +127,14 @@ public partial class CrmFunctions
             .OrderBy(p => p.ExpectedCloseDate == null)
             .ThenBy(p => p.ExpectedCloseDate)
             .ThenBy(p => p.Name)
+            .ThenBy(p => p.PotentialId)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
+        await FillLastActivityAsync(items);
+        var ownerNames = await OwnerNamesAsync(items.Select(item => item.OwnerUserId));
+        foreach (var item in items)
+            item.OwnerName = item.OwnerUserId != null && ownerNames.TryGetValue(item.OwnerUserId, out var ownerName) ? ownerName : null;
         return Page(items, total, pageSize, page);
     }
 
@@ -120,6 +152,8 @@ public partial class CrmFunctions
             return new NotFoundObjectResult("Potential not found.");
 
         var item = FinishDetail(row);
+        item.OwnerName = (await OwnerNamesAsync([item.OwnerUserId])).GetValueOrDefault(item.OwnerUserId ?? "");
+        item.StageChanges = await StageChangesAsync(id);
         item.Statuses = await StatusesAsync(id);
         item.Discussions = await DiscussionsAsync(id);
         item.Attachments = await AttachmentsAsync(id);
@@ -144,6 +178,13 @@ public partial class CrmFunctions
         var linked = await ResolveLinksAsync(dto!);
         if (linked.Error != null) return linked.Error;
 
+        var lostReasons = await LostReasonsAsync();
+        var sources = await SourcesAsync();
+        var pickProblem = CrmPickListRules.LostReasonProblem(linked.Stage!.Outcome, dto!.LostReason, lostReasons)
+            ?? CrmPickListRules.SourceProblem(dto.Source, sources);
+        if (pickProblem != null)
+            return new BadRequestObjectResult(pickProblem);
+
         var now = DateTimeOffset.UtcNow;
         var potential = new Potential
         {
@@ -154,6 +195,10 @@ public partial class CrmFunctions
             Probability = dto.Probability,
             Amount = dto.Amount,
             ExpectedCloseDate = AsDate(dto.ExpectedCloseDate),
+            NextAction = BlankToNull(dto.NextAction),
+            NextActionDue = string.IsNullOrWhiteSpace(dto.NextAction) ? null : AsDate(dto.NextActionDue),
+            Source = CrmPickListRules.Canonical(dto.Source, sources),
+            LostReason = CrmPickListRules.ResolveLostReason(linked.Stage.Outcome, dto.LostReason, lostReasons),
             ActualCloseDate = CrmStageRules.ResolveActualClose(true, linked.Stage.Outcome, AsDate(dto.ActualCloseDate), DateTime.UtcNow),
             OwnerUserId = userId,
             CreatedByUserId = userId,
@@ -187,23 +232,63 @@ public partial class CrmFunctions
         var potential = await db.Potentials.FirstOrDefaultAsync(p => p.PotentialId == dto!.PotentialId);
         if (potential == null)
             return new NotFoundObjectResult("Potential not found.");
+        if (potential.IsArchived)
+            return new BadRequestObjectResult("An archived potential can't be changed. Restore it first.");
 
         var linked = await ResolveLinksAsync(dto!);
         if (linked.Error != null) return linked.Error;
 
+        var lostReasons = await LostReasonsAsync();
+        var sources = await SourcesAsync();
+        var pickProblem = CrmPickListRules.LostReasonProblem(linked.Stage!.Outcome, dto!.LostReason, lostReasons)
+            ?? CrmPickListRules.SourceProblem(dto.Source, sources);
+        if (pickProblem != null)
+            return new BadRequestObjectResult(pickProblem);
+
+        var newOwnerId = BlankToNull(dto.OwnerUserId);
+        if (newOwnerId != null && !string.Equals(newOwnerId, potential.OwnerUserId, StringComparison.Ordinal))
+        {
+            if (AuthGates.RequireScopedCrm(principal, out _, Constants.Roles.Manager) is { } notManager)
+                return notManager;
+            if (!await CrmUsersQuery().AnyAsync(user => user.Id == newOwnerId))
+                return new BadRequestObjectResult("The owner must be an active user with a CRM role.");
+            potential.OwnerUserId = newOwnerId;
+        }
+
         var stageChanged = !string.Equals(potential.CrmStageId, linked.Stage!.CrmStageId, StringComparison.Ordinal);
+        var previousStageId = potential.CrmStageId;
         potential.Name = dto!.Name.Trim();
         potential.Description = BlankToNull(dto.Description);
         potential.CrmStageId = linked.Stage.CrmStageId;
         potential.Probability = dto.Probability;
         potential.Amount = dto.Amount;
         potential.ExpectedCloseDate = AsDate(dto.ExpectedCloseDate);
+        potential.NextAction = BlankToNull(dto.NextAction);
+        potential.NextActionDue = string.IsNullOrWhiteSpace(dto.NextAction) ? null : AsDate(dto.NextActionDue);
+        potential.Source = CrmPickListRules.Canonical(dto.Source, sources);
+        potential.LostReason = CrmPickListRules.ResolveLostReason(linked.Stage.Outcome, dto.LostReason, lostReasons);
         potential.ActualCloseDate = CrmStageRules.ResolveActualClose(
             stageChanged, linked.Stage.Outcome, AsDate(dto.ActualCloseDate), DateTime.UtcNow);
         potential.OrganizationId = linked.OrganizationId;
         potential.ContactId = linked.ContactId;
         potential.ModifiedByUserId = userId;
         potential.UpdatedAt = DateTimeOffset.UtcNow;
+        if (stageChanged)
+        {
+            var previousName = await db.CrmStages.AsNoTracking()
+                .Where(stage => stage.CrmStageId == previousStageId)
+                .Select(stage => stage.Name)
+                .FirstOrDefaultAsync();
+            db.PotentialStageChanges.Add(new PotentialStageChange
+            {
+                PotentialStageChangeId = Guid.NewGuid().ToString(),
+                PotentialId = potential.PotentialId,
+                FromStageName = previousName,
+                ToStageName = linked.Stage.Name,
+                ChangedAt = potential.UpdatedAt,
+                ChangedByUserId = userId
+            });
+        }
         await ApplyRelationshipAsync(linked.ContactId, dto.RelationshipType, relationshipTypes);
         await db.SaveChangesAsync();
         return new OkObjectResult(await LoadDetailAsync(potential.PotentialId));
@@ -330,8 +415,58 @@ public partial class CrmFunctions
         });
     }
 
-    private async Task<PotentialDetailDto> LoadDetailAsync(string potentialId) =>
-        FinishDetail(await ProjectDetail(db.Potentials.AsNoTracking().Where(p => p.PotentialId == potentialId)).FirstAsync());
+    private async Task<PotentialDetailDto> LoadDetailAsync(string potentialId)
+    {
+        var item = FinishDetail(await ProjectDetail(db.Potentials.AsNoTracking().Where(p => p.PotentialId == potentialId)).FirstAsync());
+        item.OwnerName = (await OwnerNamesAsync([item.OwnerUserId])).GetValueOrDefault(item.OwnerUserId ?? "");
+        item.StageChanges = await StageChangesAsync(potentialId);
+        return item;
+    }
+
+    /// <summary>Sets LastActivityAt (the projection leaves the last edit time there) from statuses, discussion and attachments.</summary>
+    private async Task FillLastActivityAsync(List<PotentialListItemDto> items)
+    {
+        var ids = items.Select(item => item.PotentialId).ToList();
+        if (ids.Count == 0)
+            return;
+
+        var statusTimes = await db.PotentialStatuses.AsNoTracking()
+            .Where(status => ids.Contains(status.PotentialId))
+            .GroupBy(status => status.PotentialId)
+            .Select(group => new { Id = group.Key, At = group.Max(status => status.CreatedAt) })
+            .ToDictionaryAsync(row => row.Id, row => row.At);
+        var noteTimes = await db.CrmDiscussions.AsNoTracking()
+            .Where(note => ids.Contains(note.PotentialId))
+            .GroupBy(note => note.PotentialId)
+            .Select(group => new { Id = group.Key, At = group.Max(note => note.CreatedAt) })
+            .ToDictionaryAsync(row => row.Id, row => row.At);
+        var fileTimes = await db.CrmAttachments.AsNoTracking()
+            .Where(file => ids.Contains(file.PotentialId))
+            .GroupBy(file => file.PotentialId)
+            .Select(group => new { Id = group.Key, At = group.Max(file => file.UploadedAt) })
+            .ToDictionaryAsync(row => row.Id, row => row.At);
+
+        foreach (var item in items)
+        {
+            item.LastActivityAt = CrmStaleRules.LastActivity(
+                item.LastActivityAt,
+                statusTimes.TryGetValue(item.PotentialId, out var statusAt) ? statusAt : null,
+                noteTimes.TryGetValue(item.PotentialId, out var noteAt) ? noteAt : null,
+                fileTimes.TryGetValue(item.PotentialId, out var fileAt) ? fileAt : null);
+        }
+    }
+
+    private async Task<Dictionary<string, string>> OwnerNamesAsync(IEnumerable<string?> userIds)
+    {
+        var ids = userIds.Where(id => !string.IsNullOrEmpty(id)).Select(id => id!).Distinct().ToList();
+        if (ids.Count == 0)
+            return new Dictionary<string, string>();
+        var users = await db.Users.AsNoTracking()
+            .Where(user => ids.Contains(user.Id))
+            .Select(user => new { user.Id, user.FirstName, user.LastName, user.Email })
+            .ToListAsync();
+        return users.ToDictionary(user => user.Id, user => UserDisplayNameRules.Resolve(user.FirstName, user.LastName, user.Email));
+    }
 
     private async Task<(CrmStage? Stage, string? OrganizationId, string? ContactId, IActionResult? Error)> ResolveLinksAsync(
         CreatePotentialDto dto)
@@ -402,6 +537,12 @@ public partial class CrmFunctions
             Probability = p.Probability,
             Amount = p.Amount,
             ExpectedCloseDate = p.ExpectedCloseDate,
+            NextAction = p.NextAction,
+            NextActionDue = p.NextActionDue,
+            Source = p.Source,
+            LostReason = p.LostReason,
+            OwnerUserId = p.OwnerUserId,
+            LastActivityAt = p.UpdatedAt,
             IsArchived = p.IsArchived
         };
 
@@ -435,6 +576,11 @@ public partial class CrmFunctions
                 Amount = p.Amount,
                 ExpectedCloseDate = p.ExpectedCloseDate,
                 ActualCloseDate = p.ActualCloseDate,
+                NextAction = p.NextAction,
+                NextActionDue = p.NextActionDue,
+                Source = p.Source,
+                LostReason = p.LostReason,
+                OwnerUserId = p.OwnerUserId,
                 IsArchived = p.IsArchived,
                 CreatedAt = p.CreatedAt,
                 UpdatedAt = p.UpdatedAt
@@ -458,6 +604,22 @@ public partial class CrmFunctions
 
     private static string? DisplayName(bool present, string? first, string? last, string? email) =>
         present ? UserDisplayNameRules.Resolve(first, last, email) : null;
+
+    private async Task<List<PotentialStageChangeDto>> StageChangesAsync(string potentialId)
+    {
+        var rows = await db.PotentialStageChanges.AsNoTracking()
+            .Where(change => change.PotentialId == potentialId)
+            .OrderByDescending(change => change.ChangedAt)
+            .ToListAsync();
+        var names = await OwnerNamesAsync(rows.Select(row => row.ChangedByUserId));
+        return rows.Select(row => new PotentialStageChangeDto
+        {
+            FromStageName = row.FromStageName,
+            ToStageName = row.ToStageName,
+            ChangedAt = row.ChangedAt,
+            ChangedByName = row.ChangedByUserId != null && names.TryGetValue(row.ChangedByUserId, out var name) ? name : null
+        }).ToList();
+    }
 
     private async Task<List<PotentialStatusDto>> StatusesAsync(string potentialId)
     {
@@ -590,6 +752,21 @@ public partial class CrmFunctions
         public string? First { get; set; }
         public string? Last { get; set; }
         public string? Email { get; set; }
+    }
+
+    private Task<IReadOnlyList<string>> LostReasonsAsync() =>
+        PickListAsync(Constants.SettingKeys.CrmLostReasons, CrmPickListRules.DefaultLostReasons);
+
+    private Task<IReadOnlyList<string>> SourcesAsync() =>
+        PickListAsync(Constants.SettingKeys.CrmSources, CrmPickListRules.DefaultSources);
+
+    private async Task<IReadOnlyList<string>> PickListAsync(string settingKey, IReadOnlyList<string> defaults)
+    {
+        var json = await db.AppSettings.AsNoTracking()
+            .Where(s => s.Key == settingKey)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync();
+        return CrmPickListRules.Parse(json, defaults);
     }
 
     private async Task<IReadOnlyList<CrmRelationshipType>> RelationshipTypesAsync()

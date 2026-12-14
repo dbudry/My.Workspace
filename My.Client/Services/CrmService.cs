@@ -1,3 +1,4 @@
+using My.Shared.Rules;
 using System.Net.Http.Json;
 using My.Shared.Constants;
 using My.Shared.Dtos.Contact;
@@ -19,19 +20,63 @@ public class CrmService
     public async Task<PagedResponse<PotentialListItemDto>?> ListAsync(
         ListQueryParameters query,
         string? stage = null,
-        string? organizationId = null)
+        string? organizationId = null,
+        bool mineOnly = false,
+        bool staleOnly = false)
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         var path = ListQueryUrlBuilder.Build(
             Constants.API.Crm.Potentials,
             query,
             ("stage", stage),
-            ("organizationId", organizationId));
+            ("organizationId", organizationId),
+            ("mine", mineOnly ? "true" : null),
+            ("stale", staleOnly ? "true" : null));
         var response = await client.GetAsync(path);
         if (!response.IsSuccessStatusCode)
             return null;
         return await response.Content.ReadFromJsonAsync<PagedResponse<PotentialListItemDto>>();
     }
+
+    /// <summary>
+    /// Every potential that matches, read page by page. The list and the board filter, sort and total
+    /// in the browser, so they need the whole set, not the first page. Null when any page request fails,
+    /// or when the set does not end within <see cref="MaxPages"/> pages, so a partial list is never
+    /// shown or exported as if it were complete.
+    /// </summary>
+    public async Task<List<PotentialListItemDto>?> ListAllAsync(
+        string? search,
+        bool includeArchived,
+        string? stage = null,
+        bool mineOnly = false,
+        bool staleOnly = false)
+    {
+        var all = new List<PotentialListItemDto>();
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var response = await ListAsync(
+                new ListQueryParameters
+                {
+                    PageNumber = page,
+                    PageSize = ListQueryParameters.MaxPageSize,
+                    Search = search,
+                    IncludeArchived = includeArchived
+                },
+                stage,
+                mineOnly: mineOnly,
+                staleOnly: staleOnly);
+            if (response == null)
+                return null;
+            all.AddRange(response.Items ?? []);
+            if (!response.HasNext)
+                return all;
+        }
+
+        return null;
+    }
+
+    /// <summary>10,000 rows at the max page size. Far more than this CRM has, so hitting it means something is wrong.</summary>
+    public const int MaxPages = 200;
 
     public async Task<PotentialDetailDto?> GetAsync(string potentialId)
     {
@@ -66,6 +111,24 @@ public class CrmService
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         return client.DeleteAsync($"{Constants.API.Crm.Potentials}/{potentialId}");
+    }
+
+    public Task<HttpResponseMessage> SetNextActionAsync(string potentialId, SetNextActionDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PostAsJsonAsync($"{Constants.API.Crm.Potentials}/{potentialId}/next-action", dto);
+    }
+
+    public Task<HttpResponseMessage> BulkUpdateAsync(BulkUpdatePotentialsDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PostAsJsonAsync(Constants.API.Crm.PotentialsBulk, dto);
+    }
+
+    public Task<HttpResponseMessage> UpdateContactAsync(UpdateContactDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync(Constants.API.Crm.Contacts, dto);
     }
 
     public Task<HttpResponseMessage> CreateContactAsync(CreateContactDto dto)
@@ -128,6 +191,28 @@ public class CrmService
         });
     }
 
+    public Task<HttpResponseMessage> MoveStageAsync(string potentialId, MovePotentialStageDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PostAsJsonAsync($"{Constants.API.Crm.Potentials}/{potentialId}/stage", dto);
+    }
+
+    /// <summary>Reads a name-only list: Constants.API.Crm.LostReasons or Constants.API.Crm.Sources.</summary>
+    public async Task<List<string>?> PickListAsync(string route)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync(route);
+        if (!response.IsSuccessStatusCode)
+            return null;
+        return await response.Content.ReadFromJsonAsync<List<string>>();
+    }
+
+    public Task<HttpResponseMessage> SavePickListAsync(string route, IEnumerable<string> items)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync(route, new SaveCrmPickListDto { Items = items.ToList() });
+    }
+
     public async Task<List<CrmNotifyUserDto>?> NotifyUsersAsync()
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
@@ -146,10 +231,27 @@ public class CrmService
         });
     }
 
+    public async Task<int> StaleDaysAsync()
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync(Constants.API.Crm.StaleDays);
+        if (!response.IsSuccessStatusCode)
+            return CrmStaleRules.DefaultDays;
+        var dto = await response.Content.ReadFromJsonAsync<CrmStaleSettingsDto>();
+        return dto?.Days ?? CrmStaleRules.DefaultDays;
+    }
+
+    public Task<HttpResponseMessage> SaveStaleDaysAsync(int days)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync(Constants.API.Crm.StaleDays, new CrmStaleSettingsDto { Days = days });
+    }
+
     public async Task<CrmDashboardDto?> DashboardAsync()
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
-        var response = await client.GetAsync(Constants.API.Crm.Dashboard);
+        // The browser's calendar day, so "overdue" on the dashboard matches the list and the board.
+        var response = await client.GetAsync($"{Constants.API.Crm.Dashboard}?today={DateTime.Today:yyyy-MM-dd}");
         if (!response.IsSuccessStatusCode)
             return null;
         return await response.Content.ReadFromJsonAsync<CrmDashboardDto>();

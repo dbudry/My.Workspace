@@ -38,6 +38,7 @@ namespace My.DAL.Data
         public DbSet<CrmStage> CrmStages { get; set; } = null!;
         public DbSet<Potential> Potentials { get; set; } = null!;
         public DbSet<PotentialStatus> PotentialStatuses { get; set; } = null!;
+        public DbSet<PotentialStageChange> PotentialStageChanges { get; set; } = null!;
         public DbSet<CrmDiscussion> CrmDiscussions { get; set; } = null!;
         public DbSet<CrmAttachment> CrmAttachments { get; set; } = null!;
 
@@ -696,6 +697,10 @@ namespace My.DAL.Data
                 .HasColumnType("date");
 
             builder.Entity<Potential>()
+                .Property(p => p.NextActionDue)
+                .HasColumnType("date");
+
+            builder.Entity<Potential>()
                 .Property(p => p.OwnerUserId)
                 .HasMaxLength(450);
 
@@ -766,6 +771,35 @@ namespace My.DAL.Data
 
             builder.Entity<PotentialStatus>()
                 .HasIndex(s => s.PotentialId);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.PotentialStageChangeId)
+                .ValueGeneratedOnAdd()
+                .IsRequired();
+
+            builder.Entity<PotentialStageChange>().HasKey(c => c.PotentialStageChangeId);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.ToStageName)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.FromStageName)
+                .HasMaxLength(50);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.ChangedByUserId)
+                .HasMaxLength(450);
+
+            builder.Entity<PotentialStageChange>()
+                .HasOne(c => c.Potential)
+                .WithMany(p => p.StageChanges)
+                .HasForeignKey(c => c.PotentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<PotentialStageChange>()
+                .HasIndex(c => c.PotentialId);
 
             builder.Entity<CrmDiscussion>()
                 .Property(d => d.CrmDiscussionId)

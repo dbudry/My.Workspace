@@ -450,6 +450,12 @@ namespace My.Shared.Constants
             public const string TeamAvailabilityCalendarId = "TeamAvailabilityCalendarId";
             public const string ContactTypes = "ContactTypes";
             public const string CrmRelationshipTypes = "CrmRelationshipTypes";
+            public const string CrmLostReasons = "CrmLostReasons";
+            public const string CrmSources = "CrmSources";
+            /// <summary>When true, owners get a daily email about due and overdue next actions. Global Admin setting (App Settings, CRM). Default off.</summary>
+            public const string CrmReminderEmailsEnabled = "CrmReminderEmailsEnabled";
+            /// <summary>Days without activity before an open CRM potential is stale. CRM Manager setting. Default 14.</summary>
+            public const string CrmStaleDays = "CrmStaleDays";
             public const string CrmDiscussionNotifyUserIds = "CrmDiscussionNotifyUserIds";
             public const string CrmDriveParentFolderId = "CrmDriveParentFolderId";
 
@@ -697,11 +703,20 @@ namespace My.Shared.Constants
 
                 public const string NotifyUsers = "crmnotifyusers";
 
+                public const string StaleDays = "crmstaledays";
+
+                public const string LostReasons = "crmlostreasons";
+
+                public const string Sources = "crmsources";
+
                 public const string Dashboard = "crmdashboard";
 
                 public const string Report = "crmreport";
 
                 public const string Contacts = "crmcontacts";
+
+                /// <summary>POST: move several potentials to a stage and/or give them an owner.</summary>
+                public const string PotentialsBulk = "crmpotentialsbulk";
             }
 
             public static class Policies
