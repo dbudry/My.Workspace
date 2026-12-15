@@ -21,6 +21,21 @@
             <Authorized>
                 <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
 
+                @if (hasCrmReader)
+                {
+                    <MudNavGroup Title="CRM" Icon="@Icons.Material.Filled.Handshake" Class="nav-top-level"
+                                 Expanded="@navAccordion.IsBuiltInExpanded(SidebarNavAccordionState.BuiltInCrmKey)"
+                                 ExpandedChanged="@(e => OnNavGroupExpanded(SidebarNavAccordionState.BuiltInCrmKey, e))">
+                        <MudNavLink Href="crm/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.DynamicFeed">Board</MudNavLink>
+                        <MudNavLink Href="crm" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">List</MudNavLink>
+                        <MudNavLink Href="crm/report" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Reporting</MudNavLink>
+                        @if (hasCrmManager)
+                        {
+                            <MudNavLink Href="crm/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Settings</MudNavLink>
+                        }
+                    </MudNavGroup>
+                }
+
                 @if (hasExpensesReader)
                 {
                     @if (hasExpensesManager)
@@ -49,6 +64,7 @@
                             <MudNavLink Href="tyme/taskstopwatch" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Timer">Stopwatch</MudNavLink>
                             <MudNavLink Href="tyme/tasks" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Checklist">Tasks</MudNavLink>
                             <MudNavLink Href="tyme/taskcalendar" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CalendarMonth">Calendar</MudNavLink>
+                            <MudNavLink Href="tyme/import-workinghours" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.UploadFile">Import</MudNavLink>
                             <MudNavLink Href="tyme/reports" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Reports</MudNavLink>
                             <MudNavLink Href="tyme/submit" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Send"
                                         IconColor="@(overdueCount > 0 ? Color.Warning : Color.Inherit)"
@@ -132,20 +148,6 @@
                 @if (hasOrganizationsReader)
                 {
                     <MudNavLink Href="organizations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Business" Class="nav-top-level">Organizations</MudNavLink>
-                }
-
-                @if (hasCrmReader)
-                {
-                    <MudNavGroup Title="CRM" Icon="@Icons.Material.Filled.Handshake" Class="nav-top-level"
-                                 Expanded="@navAccordion.IsBuiltInExpanded(SidebarNavAccordionState.BuiltInCrmKey)"
-                                 ExpandedChanged="@(e => OnNavGroupExpanded(SidebarNavAccordionState.BuiltInCrmKey, e))">
-                        <MudNavLink Href="crm" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Handshake">CRM</MudNavLink>
-                        <MudNavLink Href="crm/report" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Reporting</MudNavLink>
-                        @if (hasCrmManager)
-                        {
-                            <MudNavLink Href="crm/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Settings</MudNavLink>
-                        }
-                    </MudNavGroup>
                 }
 
                 @if (isAnyAdmin)

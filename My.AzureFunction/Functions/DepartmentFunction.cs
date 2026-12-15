@@ -187,6 +187,7 @@ namespace My.Functions
             if (dept == null)
                 return new NotFoundObjectResult("Department not found!");
 
+            await CrmReferenceCleanup.UnlinkDepartmentAsync(dbContext, id);
             await departmentRepository.Delete(dept);
             logger.LogInformation("Department {Id} was deleted.", id);
             return new NoContentResult();

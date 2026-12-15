@@ -11,7 +11,16 @@ public static class MultiSelectRules
 
     /// <summary>True when the selection is null (all) or every option is picked.</summary>
     public static bool IsAll(IReadOnlyCollection<string>? selected, IReadOnlyCollection<string> allKeys) =>
-        selected == null || (allKeys.Count > 0 && allKeys.All(selected.Contains));
+        selected == null || (allKeys.Count > 0 && AllPicked(selected, allKeys));
+
+    // One hash set instead of a list scan per key: a long list (hundreds of accounts) must stay linear.
+    private static bool AllPicked(IReadOnlyCollection<string> selected, IReadOnlyCollection<string> allKeys)
+    {
+        if (selected.Count < allKeys.Count)
+            return false;
+        var set = selected as ISet<string> ?? selected.ToHashSet(StringComparer.Ordinal);
+        return allKeys.All(set.Contains);
+    }
 
     /// <summary>True when the checkbox for <paramref name="key"/> shows checked.</summary>
     public static bool IsChecked(IReadOnlyCollection<string>? selected, IReadOnlyCollection<string> allKeys, string key) =>

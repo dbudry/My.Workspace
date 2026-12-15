@@ -8,21 +8,77 @@
 }
 else
 {
-    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
+        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 10rem;">
+            <MudText Typo="Typo.subtitle2" Color="Color.Info">Open pipeline</MudText>
+            <MudText Typo="Typo.h5">@dashboard.OpenForecastRevenue.ToString("C0")</MudText>
+            <MudText Typo="Typo.caption">@dashboard.OpenCount open</MudText>
+        </MudPaper>
+        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 10rem;">
+            <MudText Typo="Typo.subtitle2" Color="Color.Info">Weighted forecast</MudText>
+            <MudText Typo="Typo.h5">@dashboard.OpenExpectedRevenue.ToString("C0")</MudText>
+            <MudText Typo="Typo.caption">Amount x probability</MudText>
+        </MudPaper>
+        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 10rem;">
+            <MudText Typo="Typo.subtitle2" Color="Color.Success">Win rate</MudText>
+            <MudText Typo="Typo.h5">@(dashboard.WinRatePercent.HasValue ? $"{dashboard.WinRatePercent:0.#}%" : "–")</MudText>
+            <MudText Typo="Typo.caption">@dashboard.WonCount won, @dashboard.LostCount lost</MudText>
+        </MudPaper>
+        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 10rem;">
+            <MudText Typo="Typo.subtitle2" Color="Color.Success">Days to close</MudText>
+            <MudText Typo="Typo.h5">@(dashboard.AverageDaysToClose.HasValue ? $"{dashboard.AverageDaysToClose:0.#}" : "–")</MudText>
+            <MudText Typo="Typo.caption">Average, won potentials</MudText>
+        </MudPaper>
+        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 10rem;">
+            <MudText Typo="Typo.subtitle2" Color="@(dashboard.OverdueCount > 0 ? Color.Error : Color.Default)">Overdue</MudText>
+            <MudText Typo="Typo.h5">@dashboard.OverdueCount</MudText>
+            <MudText Typo="Typo.caption">Next action past due</MudText>
+        </MudPaper>
+        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 10rem;">
+            <MudText Typo="Typo.subtitle2" Color="@(dashboard.StaleCount > 0 ? Color.Warning : Color.Default)">Stale</MudText>
+            <MudText Typo="Typo.h5">@dashboard.StaleCount</MudText>
+            <MudText Typo="Typo.caption">No activity in @dashboard.StaleDays days</MudText>
+        </MudPaper>
+    </MudStack>
+
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
         @foreach (var stage in dashboard.Stages)
         {
-            <MudPaper Outlined="true" Class="pa-3" Style="min-width: 9rem;">
-                <MudText Typo="Typo.subtitle2" Color="@StageColor(stage.Outcome)">@stage.Name</MudText>
+            <MudPaper Outlined="true" Class="pa-3" Style="@($"min-width: 9rem; border-top:3px solid {CrmStageColorRules.Resolve(stage.ColorHex)};")">
+                <MudText Typo="Typo.subtitle2">@stage.Name</MudText>
                 <MudText Typo="Typo.h5">@stage.Count</MudText>
                 <MudText Typo="Typo.caption">@stage.ForecastRevenue.ToString("C")</MudText>
                 <MudText Typo="Typo.caption">@stage.ExpectedRevenue.ToString("C")</MudText>
             </MudPaper>
         }
-        <MudPaper Outlined="true" Class="pa-3" Style="min-width: 9rem;">
-            <MudText Typo="Typo.subtitle2" Color="Color.Info">Open</MudText>
-            <MudText Typo="Typo.h6">@dashboard.OpenExpectedRevenue.ToString("C")</MudText>
-        </MudPaper>
     </MudStack>
+
+    <MudText Typo="Typo.subtitle2" Class="mb-1">Forecast by close month (open potentials)</MudText>
+    <MudSimpleTable Dense="true" Hover="true">
+        <thead>
+            <tr>
+                <th>Close month</th>
+                <th>Potentials</th>
+                <th>Forecast revenue</th>
+                <th>Weighted</th>
+                <th style="width: 30%;"></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var month in dashboard.ForecastByMonth)
+            {
+                <tr>
+                    <td>@month.Label</td>
+                    <td>@month.Count</td>
+                    <td>@month.ForecastRevenue.ToString("C")</td>
+                    <td>@month.ExpectedRevenue.ToString("C")</td>
+                    <td>
+                        <MudProgressLinear Value="@BarPercent(month)" Color="Color.Info" Size="Size.Small" />
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
 }
 
 @code {
@@ -33,10 +89,9 @@ else
         dashboard = await Crm.DashboardAsync();
     }
 
-    private static Color StageColor(string outcome) => outcome switch
+    private double BarPercent(CrmDashboardForecastDto month)
     {
-        CrmStageRules.ClosedWon => Color.Success,
-        CrmStageRules.ClosedLost => Color.Error,
-        _ => Color.Info
-    };
+        var max = dashboard?.ForecastByMonth.Max(row => row.ForecastRevenue) ?? 0m;
+        return max <= 0m ? 0 : (double)(month.ForecastRevenue / max * 100m);
+    }
 }

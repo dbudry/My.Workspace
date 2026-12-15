@@ -65,6 +65,20 @@ public static class AuthGates
         => RequireScoped(principal, Constants.Scopes.Crm, out userId, minRole);
 
     /// <summary>
+    /// Gate for billing edits. Billing uses the CRM roles for now; when billing gets its own scope this one
+    /// method is the only place that changes.
+    /// </summary>
+    public static IActionResult? RequireBillingAccess(
+        ClaimsPrincipal principal,
+        out string userId,
+        string minRole = Constants.Roles.Editor)
+        => RequireScopedCrm(principal, out userId, minRole);
+
+    /// <summary>Billing read. Same as CRM read for now. See <see cref="RequireBillingAccess"/>.</summary>
+    public static IActionResult? RequireBillingRead(ClaimsPrincipal principal, out string userId)
+        => RequireCrmRead(principal, out userId);
+
+    /// <summary>
     /// CRM read: User:Crm and above, or Analyst:Crm. Global Admin and User Access do not pass.
     /// </summary>
     public static IActionResult? RequireCrmRead(ClaimsPrincipal principal, out string userId)

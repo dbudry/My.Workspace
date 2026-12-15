@@ -450,8 +450,21 @@ namespace My.Shared.Constants
             public const string TeamAvailabilityCalendarId = "TeamAvailabilityCalendarId";
             public const string ContactTypes = "ContactTypes";
             public const string CrmRelationshipTypes = "CrmRelationshipTypes";
-            public const string CrmDiscussionNotifyUserIds = "CrmDiscussionNotifyUserIds";
+            public const string CrmLostReasons = "CrmLostReasons";
+            public const string CrmSources = "CrmSources";
+            /// <summary>JSON array of invoicing methods a CRM Manager offers on a potential's billing details.</summary>
+            public const string CrmInvoicingMethods = "CrmInvoicingMethods";
+            /// <summary>When true, owners get a daily email about due and overdue next actions. Global Admin setting (App Settings, CRM). Default off.</summary>
+            public const string CrmReminderEmailsEnabled = "CrmReminderEmailsEnabled";
+            /// <summary>Days without activity before an open CRM potential is stale. CRM Manager setting. Default 14.</summary>
+            public const string CrmStaleDays = "CrmStaleDays";
+            /// <summary>Whether Expected Revenue keeps itself in sync with Amount x Probability. CRM Manager setting. Default on.</summary>
+            public const string CrmAutoCalculateExpectedRevenue = "CrmAutoCalculateExpectedRevenue";
             public const string CrmDriveParentFolderId = "CrmDriveParentFolderId";
+            /// <summary>Are CRM users following potentials by default. Global Admin setting (App Settings, CRM). Default off.</summary>
+            public const string CrmFollowSystemDefault = "CrmFollowSystemDefault";
+            /// <summary>When true, a CRM Manager may override billing readiness on a potential. Global Admin setting (App Settings, CRM). Default off.</summary>
+            public const string CrmBillingOverrideEnabled = "CrmBillingOverrideEnabled";
 
             /// <summary>Workspace display name shown in the UI (setup wizard / branding).</summary>
             public const string AppDisplayName = "App:DisplayName";
@@ -691,17 +704,47 @@ namespace My.Shared.Constants
             {
                 public const string Potentials = "crmpotentials";
 
+                /// <summary>GET: totals, per-stage totals and filter choices for the list/board filter. Literal route, separate from <c>crmpotentials/{id}</c>.</summary>
+                public const string ListSummary = "crmlistsummary";
+
                 public const string Stages = "crmstages";
 
                 public const string RelationshipTypes = "crmrelationshiptypes";
 
-                public const string NotifyUsers = "crmnotifyusers";
+                public const string Users = "crmusers";
+
+                public const string Following = "crmfollowing";
+
+                public const string FollowSettings = "crmfollowsettings";
+
+                public const string StaleDays = "crmstaledays";
+
+                public const string AutoCalculate = "crmautocalculate";
+
+                public const string LostReasons = "crmlostreasons";
+
+                public const string Sources = "crmsources";
+
+                /// <summary>GET/PUT: the invoicing method list (CRM Manager edits it in CRM settings).</summary>
+                public const string InvoicingMethods = "crminvoicingmethods";
+
+                /// <summary>GET ?potentialIds=a,b: which potentials are ready for billing.</summary>
+                public const string BillingReadiness = "crmbillingreadiness";
+
+                /// <summary>Per potential: <c>crmpotentials/{id}/billing</c> (+ <c>/documents</c>, <c>/schedule</c>).</summary>
+                public static string Billing(string potentialId) => $"{Potentials}/{potentialId}/billing";
 
                 public const string Dashboard = "crmdashboard";
 
                 public const string Report = "crmreport";
 
+                /// <summary>GET: the Report grid as a colored file. ?format=xlsx|pdf, same filters as <see cref="Report"/>.</summary>
+                public const string ReportExport = "crmreportexport";
+
                 public const string Contacts = "crmcontacts";
+
+                /// <summary>POST: move several potentials to a stage and/or give them an owner.</summary>
+                public const string PotentialsBulk = "crmpotentialsbulk";
             }
 
             public static class Policies
@@ -1123,6 +1166,18 @@ namespace My.Shared.Constants
                 /// <summary>GET — other users' tasks for Reports when team-report viewing is allowed.</summary>
                 public const string GetTeamReports = $"{Api}/teamreports";
 
+                /// <summary>GET — row count for the same GetTeamReports filter, no page data.</summary>
+                public const string GetTeamReportsCount = $"{Api}/teamreports/count";
+
+                /// <summary>
+                /// Page size for GetTeamReports when no ProjectId narrows the query
+                /// ("all employees" + a wide date range). This is a bulk-export-style pull, not
+                /// a UI grid, so it uses its own size instead of
+                /// <see cref="My.Shared.Dtos.Paging.ListQueryParameters.MaxPageSize"/> (50,
+                /// tuned for on-screen paging — far too many round trips here).
+                /// </summary>
+                public const int TeamReportsPageSize = 5_000;
+
                 /// <summary>GET — Manager:Tyme entity-centric table extract for Data Extraction.</summary>
                 public const string GetTymeDataExtraction = $"{Api}/dataextraction";
 
@@ -1132,16 +1187,61 @@ namespace My.Shared.Constants
                 public static string ConstructUrlForTeamReports(
                     DateTime? from,
                     DateTime? to,
-                    IEnumerable<string>? userIds = null)
+                    IEnumerable<string>? userIds = null,
+                    string? projectId = null,
+                    int pageNumber = 1)
                 {
                     var url = ConstructUrlWithDateRange(GetTeamReports, from, to);
-                    if (userIds == null) return url;
-                    var ids = userIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
-                    if (ids.Count == 0) return url;
-                    var joined = string.Join(",", ids.Select(Uri.EscapeDataString));
-                    return url.Contains('?', StringComparison.Ordinal)
-                        ? $"{url}&UserIds={joined}"
-                        : $"{url}?UserIds={joined}";
+                    var ids = userIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList() ?? new List<string>();
+                    if (ids.Count > 0)
+                    {
+                        var joined = string.Join(",", ids.Select(Uri.EscapeDataString));
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&UserIds={joined}"
+                            : $"{url}?UserIds={joined}";
+                    }
+
+                    if (!string.IsNullOrEmpty(projectId))
+                    {
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&ProjectId={Uri.EscapeDataString(projectId)}"
+                            : $"{url}?ProjectId={Uri.EscapeDataString(projectId)}";
+                    }
+
+                    if (pageNumber > 1)
+                    {
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&PageNumber={pageNumber}"
+                            : $"{url}?PageNumber={pageNumber}";
+                    }
+
+                    return url;
+                }
+
+                public static string ConstructUrlForTeamReportsCount(
+                    DateTime? from,
+                    DateTime? to,
+                    IEnumerable<string>? userIds = null,
+                    string? projectId = null)
+                {
+                    var url = ConstructUrlWithDateRange(GetTeamReportsCount, from, to);
+                    var ids = userIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList() ?? new List<string>();
+                    if (ids.Count > 0)
+                    {
+                        var joined = string.Join(",", ids.Select(Uri.EscapeDataString));
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&UserIds={joined}"
+                            : $"{url}?UserIds={joined}";
+                    }
+
+                    if (!string.IsNullOrEmpty(projectId))
+                    {
+                        url = url.Contains('?', StringComparison.Ordinal)
+                            ? $"{url}&ProjectId={Uri.EscapeDataString(projectId)}"
+                            : $"{url}?ProjectId={Uri.EscapeDataString(projectId)}";
+                    }
+
+                    return url;
                 }
 
                 public static string ConstructUrlForTymeDataExtraction(

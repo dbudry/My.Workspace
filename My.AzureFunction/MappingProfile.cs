@@ -244,7 +244,9 @@ namespace My.Functions
                 ExpenseHomeAddress = settings.ExpenseHomeAddress,
                 ExpenseDefaultCurrencyCode = ExpenseCurrencyRules.OptionalCode(settings.ExpenseDefaultCurrencyCode),
                 ExpenseEditorView = ExpenseCurrencyRules.NormalizeView(settings.ExpenseEditorView),
-                ExpenseCurrencyLayout = ExpenseCurrencyRules.NormalizeLayout(settings.ExpenseCurrencyLayout)
+                ExpenseCurrencyLayout = ExpenseCurrencyRules.NormalizeLayout(settings.ExpenseCurrencyLayout),
+                CrmFollowPersonalDefault = settings.CrmFollowPersonalDefault,
+                CrmNotifyOnFollowedActivity = settings.CrmNotifyOnFollowedActivity
             };
         }
 

@@ -10,6 +10,9 @@ public sealed record CrmRelationshipType(string Name, string Description);
 public static class CrmRelationshipTypeRules
 {
     public const string DecisionMaker = "Decision Maker";
+    /// <summary>Types that can't be removed or renamed.</summary>
+    public static bool IsProtected(string? name) =>
+        string.Equals(name?.Trim(), DecisionMaker, StringComparison.OrdinalIgnoreCase);
     public const int NameMaxLength = 50;
     public const int DescriptionMaxLength = 200;
 
@@ -22,6 +25,12 @@ public static class CrmRelationshipTypeRules
     };
 
     public static IReadOnlyList<CrmRelationshipType> Defaults => Parse(DefaultJson);
+
+    /// <summary>Added types first, A to Z, then the built-in types that can't be removed, A to Z.</summary>
+    public static List<CrmRelationshipType> Order(IEnumerable<CrmRelationshipType> types) =>
+        types.OrderBy(type => IsProtected(type.Name) ? 1 : 0)
+            .ThenBy(type => type.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     public static IReadOnlyList<CrmRelationshipType> Parse(string? json)
     {
@@ -45,7 +54,7 @@ public static class CrmRelationshipTypeRules
                 list.Add(new CrmRelationshipType(name, item.Description?.Trim() ?? ""));
             }
 
-            return list.Count == 0 ? Parse(DefaultJson) : list;
+            return list.Count == 0 ? Parse(DefaultJson) : Order(list);
         }
         catch (JsonException)
         {
@@ -54,7 +63,7 @@ public static class CrmRelationshipTypeRules
     }
 
     public static string Serialize(IEnumerable<CrmRelationshipType> types) =>
-        JsonSerializer.Serialize(types.Select(type => new CrmRelationshipTypeDtoShape
+        JsonSerializer.Serialize(Order(types).Select(type => new CrmRelationshipTypeDtoShape
         {
             Name = type.Name,
             Description = type.Description

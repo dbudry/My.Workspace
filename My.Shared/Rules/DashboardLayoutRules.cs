@@ -14,6 +14,7 @@ public static class DashboardLayoutRules
     public const string UnsubmittedTime = "unsubmittedTime";
     public const string LastMonthExpenses = "lastMonthExpenses";
     public const string Crm = "crm";
+    public const string CrmFollowing = "crmFollowing";
 
     public const int GridColumns = 12;
     public const int ColThird = 4;
@@ -29,7 +30,8 @@ public static class DashboardLayoutRules
         new(Favorites, col: 1, row: 4, columns: 4, rows: 1, minColumns: 3, minRows: 1),
         new(UnsubmittedTime, col: 5, row: 4, columns: 8, rows: 2, minColumns: 6, minRows: 1),
         new(LastMonthExpenses, col: 1, row: 6, columns: 12, rows: 2, minColumns: 6, minRows: 1),
-        new(Crm, col: 1, row: 8, columns: 12, rows: 2, minColumns: 6, minRows: 1)
+        new(Crm, col: 1, row: 8, columns: 12, rows: 2, minColumns: 6, minRows: 1),
+        new(CrmFollowing, col: 1, row: 10, columns: 6, rows: 2, minColumns: 4, minRows: 1)
     ];
 
     public static DashboardWidgetSpec Spec(string id) =>
@@ -38,6 +40,30 @@ public static class DashboardLayoutRules
 
     public static bool IsKnown(string? id) =>
         Catalog.Any(c => string.Equals(c.Id, id, StringComparison.Ordinal));
+
+    /// <summary>Available widgets the user has not chosen to hide.</summary>
+    public static List<string> VisibleWidgetIds(IEnumerable<string> available, IReadOnlySet<string> hidden) =>
+        available.Where(id => !hidden.Contains(id)).ToList();
+
+    /// <summary>
+    /// Hidden set after replacing it with a new visible selection (null = everything visible). Ids that were
+    /// hidden but are not currently available (e.g. CRM tiles while the CRM role is off) stay hidden.
+    /// </summary>
+    public static HashSet<string> HiddenWidgetIds(
+        IEnumerable<string> available,
+        IReadOnlyCollection<string>? visible,
+        IReadOnlySet<string>? previouslyHidden = null)
+    {
+        var availableList = available.ToList();
+        var unavailableHidden = previouslyHidden?
+            .Where(id => !availableList.Contains(id, StringComparer.Ordinal)) ?? [];
+        var hidden = new HashSet<string>(unavailableHidden, StringComparer.Ordinal);
+        if (visible == null)
+            return hidden;
+        var visibleSet = new HashSet<string>(visible, StringComparer.Ordinal);
+        hidden.UnionWith(availableList.Where(id => !visibleSet.Contains(id)));
+        return hidden;
+    }
 
     public static List<DashboardLayoutItem> Resolve(
         IReadOnlyList<DashboardLayoutItem>? saved,

@@ -10,7 +10,8 @@ namespace My.Shared.Helpers
             var parts = new List<string>
             {
                 $"{ListQueryParameters.PageNumberKey}={query.PageNumber}",
-                $"{ListQueryParameters.PageSizeKey}={query.EffectivePageSize}"
+                // The size goes out as asked. Each endpoint caps it itself (EffectivePageSize, or the CRM list's own cap).
+                $"{ListQueryParameters.PageSizeKey}={(query.PageSize < 1 ? ListQueryParameters.DefaultPageSize : query.PageSize)}"
             };
 
             if (!string.IsNullOrWhiteSpace(query.Search))

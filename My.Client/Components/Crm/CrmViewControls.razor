@@ -1,0 +1,96 @@
+@using My.Client.Components.Common
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+@* Stage, owner, account, sort, group and switches shared by the CRM list and board.
+   Every choice changes what the server returns, so they all raise one callback. *@
+<div style="width:13rem;">
+    <MultiSelectCheckList Options="Stages" SelectedKeys="Prefs.StageIds" SelectedKeysChanged="OnStagesChanged"
+                          Label="Stage" AllLabel="All" ShowSearch="false" />
+</div>
+<div style="width:13rem;">
+    <MultiSelectCheckList Options="Owners" SelectedKeys="Prefs.OwnerIds" SelectedKeysChanged="OnOwnersChanged"
+                          Label="Owner" AllLabel="Everyone" />
+</div>
+<div style="width:14rem;">
+    <MultiSelectCheckList Options="Accounts" SelectedKeys="Prefs.OrganizationIds" SelectedKeysChanged="OnAccountsChanged"
+                          Label="Account" AllLabel="All accounts" />
+</div>
+<CloseDateRangePicker From="Prefs.ClosingFrom" To="Prefs.ClosingTo" RangeChanged="OnClosingChanged" />
+@if (ShowSort)
+{
+    @* Icon only: the menu marks the sort in use, and a click on it flips the direction. *@
+    <MudMenu Icon="@Icons.Material.Filled.Sort" Dense="true" Size="Size.Medium"
+             title="@SortTitle" aria-label="@SortTitle">
+        @foreach (var option in CrmListViewRules.SortOptions)
+        {
+            var key = option.Key;
+            <MudMenuItem OnClick="@(() => OnSortChosen(key))">
+                @option.Label@(Prefs.Sort == key ? (Prefs.SortDescending ? " \u25BC" : " \u25B2") : "")
+            </MudMenuItem>
+        }
+    </MudMenu>
+}
+@if (ShowGroup)
+{
+    <MudSelect T="string" Value="Prefs.Group" ValueChanged="OnGroupChanged" Label="Group by"
+               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width:12rem;">
+        @foreach (var option in CrmListViewRules.GroupOptions)
+        {
+            <MudSelectItem T="string" Value="@option.Key">@option.Label</MudSelectItem>
+        }
+    </MudSelect>
+}
+@* Forces the switches onto their own line below the menus. *@
+<div style="flex-basis:100%;height:0;"></div>
+<MudSwitch T="bool" Value="Prefs.MineOnly" Label="My potentials" Color="Color.Secondary"
+           ValueChanged="@((bool value) => Change(() => Prefs.MineOnly = value))" />
+<MudSwitch T="bool" Value="Prefs.OverdueOnly" Label="Overdue" Color="Color.Secondary"
+           ValueChanged="@((bool value) => Change(() => Prefs.OverdueOnly = value))" />
+<MudSwitch T="bool" Value="Prefs.StaleOnly" Label="Stale only" Color="Color.Secondary"
+           ValueChanged="@((bool value) => Change(() => Prefs.StaleOnly = value))" />
+<MudSwitch T="bool" Value="Prefs.FollowingOnly" Label="Following" Color="Color.Secondary"
+           ValueChanged="@((bool value) => Change(() => Prefs.FollowingOnly = value))" />
+@if (ShowArchived)
+{
+    <MudSwitch T="bool" Value="Prefs.IncludeArchived" Label="View Archived" Color="Color.Secondary"
+               ValueChanged="@((bool value) => Change(() => Prefs.IncludeArchived = value))" />
+}
+
+@code {
+    [Parameter, EditorRequired] public CrmViewPrefs Prefs { get; set; } = new();
+    /// <summary>Stage choices as stage id and name.</summary>
+    [Parameter] public IReadOnlyList<(string Key, string Text)> Stages { get; set; } = [];
+    /// <summary>Owner choices as user id and name. The server adds "No owner" only when a potential has none.</summary>
+    [Parameter] public IReadOnlyList<(string Key, string Text)> Owners { get; set; } = [];
+    /// <summary>Account choices as organization id and name.</summary>
+    [Parameter] public IReadOnlyList<(string Key, string Text)> Accounts { get; set; } = [];
+    [Parameter] public bool ShowSort { get; set; } = true;
+    [Parameter] public bool ShowGroup { get; set; }
+    [Parameter] public bool ShowArchived { get; set; }
+    /// <summary>Any choice changed. The page saves the prefs and reloads from the server.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private Task Change(Action apply)
+    {
+        apply();
+        return OnChanged.InvokeAsync();
+    }
+
+    // Null is "all". An empty pick (every box cleared) is "none" and must stay empty: the page then shows nothing.
+    private static List<string>? AsIds(IReadOnlyCollection<string>? keys) => keys?.ToList();
+
+    // The menu reports "all" as null. Keep it as the full list, because null on the prefs means "use the default".
+    private Task OnStagesChanged(IReadOnlyCollection<string>? keys) =>
+        Change(() => Prefs.StageIds = keys == null ? Stages.Select(stage => stage.Key).ToList() : keys.ToList());
+    private Task OnOwnersChanged(IReadOnlyCollection<string>? keys) => Change(() => Prefs.OwnerIds = AsIds(keys));
+    private Task OnAccountsChanged(IReadOnlyCollection<string>? keys) => Change(() => Prefs.OrganizationIds = AsIds(keys));
+    private Task OnClosingChanged((DateTime? From, DateTime? To) range) =>
+        Change(() => (Prefs.ClosingFrom, Prefs.ClosingTo) = range);
+    private Task OnSortChosen(string key) => Change(() => Prefs.SortBy(key));
+
+    private string SortTitle =>
+        $"Sorted by {CrmListViewRules.SortOptions.First(option => option.Key == Prefs.Sort).Label.ToLowerInvariant()}, " +
+        (Prefs.SortDescending ? "descending" : "ascending") + ". Choose it again to flip.";
+    private Task OnGroupChanged(string? value) => Change(() => Prefs.Group = CrmListViewRules.NormalizeGroup(value));
+}

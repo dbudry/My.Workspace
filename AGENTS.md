@@ -68,6 +68,7 @@ All mutation endpoints use FluentValidation for request **shape** — never inli
 - Use shared layout components: `<PageHeader>`, `<SectionCard>`, `<PageLoader>`, `<EmptyState>`, `<FilterBar>`.
 - Search fields: `Immediate="true" DebounceInterval="300"`.
 - Row actions: Prefer `<MudMenu Icon="@Icons.Material.Filled.MoreVert">` when >2 actions.
+- `MultiSelectCheckList` contract: null = all, empty list = none. Unchecking "All" must uncheck every box and the page must then show nothing. Never turn an empty pick into null/"all" (not in `AsIds`, `Normalize`, or pruning), and never send an empty filter to the server (it means "no filter"). Use `CrmViewPrefs.MatchesNothing` to skip the request.
 - Errors: Use `Snackbar.AddApiError(ex, "Couldn't...")` extension (strips JSON noise, handles 401/403 gracefully).
 - For scoped module pages, wrap with `<ScopedAuthorizeView Scope="Tyme" ScopedOnly="true">`.
 

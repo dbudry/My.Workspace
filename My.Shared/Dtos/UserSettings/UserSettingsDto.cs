@@ -78,5 +78,11 @@ namespace My.Shared.Dtos.UserSettings
         public string? ExpenseDefaultCurrencyCode { get; set; }
         public string ExpenseEditorView { get; set; } = "Detail";
         public string ExpenseCurrencyLayout { get; set; } = "Mixed";
+
+        /// <summary>Null = inherit the system CRM follow default. Only shown when overrides are allowed.</summary>
+        public bool? CrmFollowPersonalDefault { get; set; }
+
+        /// <summary>When true (default), email this user about discussion posts on potentials they follow.</summary>
+        public bool CrmNotifyOnFollowedActivity { get; set; } = true;
     }
 }

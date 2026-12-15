@@ -10,6 +10,7 @@ using My.Shared.Constants;
 using My.Shared.Dtos;
 using My.Shared.Dtos.Analytics;
 using My.Shared.Dtos.Dashboard;
+using My.Shared.Dtos.Paging;
 using My.Shared.Dtos.TrackedTask;
 using My.Shared.Rules;
 using My.DAL.Data;
@@ -244,6 +245,57 @@ namespace My.Functions
 
             return new OkObjectResult(export);
         }
+
+        /// <summary>
+        /// Row count for the same filter as GetTeamReports, with no includes/mapping — lets
+        /// the client show a total up front instead of waiting for page data to know how
+        /// much there is (progress UI). Called once, before paging starts.
+        /// </summary>
+        [Function("GetTeamReportsCount")]
+        public async Task<IActionResult> GetTeamReportsCountAsync(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "analytics/teamreports/count")] HttpRequestData req)
+        {
+            var principal = new ClaimsPrincipal(req.Identities);
+            if (AuthGates.RequireScopedTyme(principal, out var userId) is IActionResult unauth)
+                return unauth;
+
+            if (!await CallerCanViewTymeTeamReportsAsync(principal))
+                return new StatusCodeResult(403);
+
+            var filter = await ResolveTeamReportsFilterAsync(req, principal, userId);
+            if (filter.UserIds.Count == 0)
+                return new OkObjectResult(new TeamReportsCountDto { TotalCount = 0 });
+
+            var totalCount = await TrackedTaskRangeQuery.CountForUsersAsync(
+                dbContext, filter.UserIds, filter.From, filter.To, filter.ProjectId);
+            return new OkObjectResult(new TeamReportsCountDto { TotalCount = totalCount });
+        }
+
+        /// <summary>
+        /// Shared by GetTeamReportsAsync/GetTeamReportsCountAsync: parses From/To/ProjectId
+        /// and intersects the requested UserIds with what the caller may actually see.
+        /// Factored out so the two endpoints' visibility rules can never silently drift —
+        /// the displayed total and the paged rows it describes must always agree on who's
+        /// included. Each caller still runs its own auth gate (401/403) before this.
+        /// </summary>
+        private async Task<(HashSet<string> UserIds, DateTime? From, DateTime? To, string? ProjectId)>
+            ResolveTeamReportsFilterAsync(HttpRequestData req, ClaimsPrincipal principal, string callerUserId)
+        {
+            DateTime? from = DateTime.TryParse(req.Query["From"], out var f) ? f.ToUniversalTime() : null;
+            DateTime? to = DateTime.TryParse(req.Query["To"], out var t) ? t.ToUniversalTime().AddDays(1).AddTicks(-1) : null;
+
+            var requestedIds = ParseUserIds(req.Query["UserIds"]);
+            if (requestedIds.Count == 0)
+                requestedIds.Add(callerUserId);
+
+            var visible = await ListVisibleTymeUserIdsAsync(principal);
+            visible.Add(callerUserId);
+            requestedIds.IntersectWith(visible);
+
+            var projectId = req.Query["ProjectId"];
+            return (requestedIds, from, to, string.IsNullOrWhiteSpace(projectId) ? null : projectId);
+        }
+
         /// <summary>
         /// Read-only other-users' tasks for Reports. SQL-filters by the requested user ids
         /// (intersected with Tyme team visibility). Empty UserIds returns the caller's rows only.
@@ -260,22 +312,16 @@ namespace My.Functions
             if (!await CallerCanViewTymeTeamReportsAsync(principal))
                 return new StatusCodeResult(403);
 
-            DateTime? from = DateTime.TryParse(req.Query["From"], out var f) ? f.ToUniversalTime() : null;
-            DateTime? to = DateTime.TryParse(req.Query["To"], out var t) ? t.ToUniversalTime().AddDays(1).AddTicks(-1) : null;
+            var filter = await ResolveTeamReportsFilterAsync(req, principal, userId);
+            if (filter.UserIds.Count == 0)
+                return new OkObjectResult(EmptyTeamReportsPage());
 
-            var requestedIds = ParseUserIds(req.Query["UserIds"]);
-            if (requestedIds.Count == 0)
-                requestedIds.Add(userId);
+            var pageNumber = int.TryParse(req.Query["PageNumber"], out var pn) && pn > 0 ? pn : 1;
 
-            var visible = await ListVisibleTymeUserIdsAsync(principal);
-            visible.Add(userId);
-            requestedIds.IntersectWith(visible);
-            if (requestedIds.Count == 0)
-                return new OkObjectResult(Array.Empty<TrackedTaskDto>());
-
-            var tasks = await TrackedTaskRangeQuery.LoadForUsersAsync(dbContext, requestedIds, from, to);
+            var tasks = await TrackedTaskRangeQuery.LoadForUsersAsync(
+                dbContext, filter.UserIds, filter.From, filter.To, filter.ProjectId, pageNumber);
             if (tasks.Count == 0)
-                return new OkObjectResult(Array.Empty<TrackedTaskDto>());
+                return new OkObjectResult(EmptyTeamReportsPage());
 
             var workdayHours = await GetWorkdayHoursAsync();
             var taskUserIds = tasks.Select(x => x.UserId).Distinct().ToList();
@@ -309,8 +355,31 @@ namespace My.Functions
                     dtos[i], alias, audit, adjustmentContext, mapper, workdayHours);
             }
 
-            return new OkObjectResult(dtos);
+            // HasNext is approximated from page fullness (no separate COUNT query over a
+            // potentially huge table) — a false positive only costs the client one extra,
+            // empty follow-up page. Applies whether or not a project filter is set, but only
+            // when the request is actually bounded/paged: the unbounded branch (From/To both
+            // absent) ignores PageNumber and always returns its own single capped batch, so
+            // claiming HasNext there would make the client re-request and receive the exact
+            // same rows again, looping until its own retry cap.
+            var isBoundedPaged = filter.From.HasValue && filter.To.HasValue;
+            var hasNext = isBoundedPaged && dtos.Count == Constants.API.Analytics.TeamReportsPageSize;
+            return new OkObjectResult(new PagedResponse<TrackedTaskDto>
+            {
+                Items = dtos,
+                PageSize = Constants.API.Analytics.TeamReportsPageSize,
+                CurrentPage = pageNumber,
+                HasNext = hasNext
+            });
         }
+
+        private static PagedResponse<TrackedTaskDto> EmptyTeamReportsPage() => new()
+        {
+            Items = Array.Empty<TrackedTaskDto>(),
+            PageSize = Constants.API.Analytics.TeamReportsPageSize,
+            CurrentPage = 1,
+            HasNext = false
+        };
 
         [Function("GetAllUsersTrackedTasks")]
         public async Task<IActionResult> GetAllUsersTrackedTasksAsync([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "analytics/alluserstasks")] HttpRequestData req)

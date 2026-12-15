@@ -13,7 +13,10 @@
         "logLevel": {
             "default": "Information",
             "Microsoft.EntityFrameworkCore.Database.Command": "Warning",
-            "Microsoft.EntityFrameworkCore": "Warning"
+            "Microsoft.EntityFrameworkCore": "Warning",
+            "Azure.Core": "Warning",
+            "Azure": "Warning",
+            "Host.Triggers.Queue": "Warning"
         },
         "applicationInsights": {
             "samplingSettings": {

@@ -168,16 +168,20 @@ public partial class CrmFunctions
         if (attachment == null)
             return new NotFoundObjectResult("Attachment not found.");
 
+        string? driveToken = null;
         if (!string.IsNullOrEmpty(attachment.DriveFileId))
         {
             var access = await TryGetCrmDriveAsync();
             if (access.Error != null) return access.Error;
-            var deleted = await TryDeleteDriveFileAsync(access.Token!, attachment.DriveFileId);
-            if (deleted != null) return deleted;
+            driveToken = access.Token;
         }
 
+        // Row first, then the file: a Drive failure can only leave an unreferenced file behind.
+        var driveFileId = attachment.DriveFileId;
         db.CrmAttachments.Remove(attachment);
         await db.SaveChangesAsync();
+        if (driveToken != null)
+            await RemoveDriveFilesAfterDeleteAsync(driveToken, [driveFileId]);
         return new NoContentResult();
     }
 
