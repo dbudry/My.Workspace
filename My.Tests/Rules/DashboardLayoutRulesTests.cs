@@ -399,4 +399,17 @@ public class DashboardLayoutRulesTests
             new HashSet<string> { DashboardLayoutRules.CrmFollowing, DashboardLayoutRules.Favorites },
             hidden);
     }
+
+    [Fact]
+    public void HiddenWidgetIds_keeps_previously_hidden_widgets_that_are_not_available()
+    {
+        var available = new[] { DashboardLayoutRules.Favorites };
+        var previouslyHidden = new HashSet<string> { DashboardLayoutRules.CrmFollowing };
+
+        var hiddenAfterEdit = DashboardLayoutRules.HiddenWidgetIds(available, visible: [DashboardLayoutRules.Favorites], previouslyHidden);
+        var hiddenAfterShowAll = DashboardLayoutRules.HiddenWidgetIds(available, visible: null, previouslyHidden);
+
+        Assert.Equal(new HashSet<string> { DashboardLayoutRules.CrmFollowing }, hiddenAfterEdit);
+        Assert.Equal(new HashSet<string> { DashboardLayoutRules.CrmFollowing }, hiddenAfterShowAll);
+    }
 }

@@ -302,7 +302,7 @@ namespace My.Client.Components.Dashboard
 
         private async Task OnVisibleWidgetIdsChangedAsync(IReadOnlyCollection<string>? selected)
         {
-            hiddenWidgetIds = DashboardLayoutRules.HiddenWidgetIds(AvailableWidgetIds, selected);
+            hiddenWidgetIds = DashboardLayoutRules.HiddenWidgetIds(AvailableWidgetIds, selected, hiddenWidgetIds);
             await LocalStorage.SetItemAsync(HiddenWidgetsStorageKey, hiddenWidgetIds.ToList());
             await InvokeAsync(StateHasChanged);
         }

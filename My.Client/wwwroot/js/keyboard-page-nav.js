@@ -67,9 +67,12 @@
     var BOARD_BOTTOM_SPACE = 24;
     var fitQueued = false;
 
+    // Live collection: checking its length on each mutation is far cheaper than a selector query.
+    var boards = document.getElementsByClassName('crm-board');
+
     function fitBoardHeight() {
         fitQueued = false;
-        var board = document.querySelector('.crm-board');
+        var board = boards[0];
         if (!board || board.offsetParent === null) return;
         var top = board.getBoundingClientRect().top;
         var room = window.innerHeight - top - BOARD_BOTTOM_SPACE;
@@ -78,7 +81,7 @@
 
     function queueFit() {
         // Most pages have no board: skip the frame and layout work for them.
-        if (fitQueued || !document.querySelector('.crm-board')) return;
+        if (fitQueued || boards.length === 0) return;
         fitQueued = true;
         window.requestAnimationFrame(fitBoardHeight);
     }

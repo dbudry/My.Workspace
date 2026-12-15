@@ -225,7 +225,7 @@ public class CrmDayToDayEndToEndTests
         // Tagging: only people with a CRM role are recorded, and never the author.
         await world.PostAsync(world.Editor, potential.PotentialId, new CreateCrmDiscussionDto
         {
-            Message = "@Manager please look",
+            Message = "@Mandy Manager please look",
             MentionedUserIds = [world.Manager.Id, outsider.Id, world.Editor.Id]
         });
         await using (var db = world.Harness.NewDb())
@@ -237,6 +237,15 @@ public class CrmDayToDayEndToEndTests
             Assert.Equal(world.Manager.Id, mention.UserId);
             Assert.Null(mention.ViewedAt);
         }
+
+        // Listing an id without naming the person in the text does not tag them.
+        await world.PostAsync(world.Editor, potential.PotentialId, new CreateCrmDiscussionDto
+        {
+            Message = "No name in this comment",
+            MentionedUserIds = [world.Reader.Id]
+        });
+        await using (var db = world.Harness.NewDb())
+            Assert.DoesNotContain(await db.CrmDiscussionMentions.ToListAsync(), m => m.UserId == world.Reader.Id);
 
         // Opening the potential marks the tagged person's mentions as viewed.
         var viewed = await world.Harness.CrmAsync("MarkCrmMentionsViewed", world.Manager, "PUT",

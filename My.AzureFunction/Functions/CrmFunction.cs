@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using My.DAL.Data;
 using My.DAL.Models;
 using My.Functions.Authorization;
@@ -23,6 +24,7 @@ public partial class CrmFunctions
     private readonly ApplicationDbContext db;
     private readonly GoogleDriveService drive;
     private readonly CrmDiscussionMailer mailer;
+    private readonly ILogger<CrmFunctions> logger;
     private readonly IValidator<CreatePotentialDto> createPotentialValidator;
     private readonly IValidator<UpdatePotentialDto> updatePotentialValidator;
     private readonly IValidator<SetPotentialArchivedDto> archiveValidator;
@@ -52,6 +54,7 @@ public partial class CrmFunctions
         ApplicationDbContext db,
         GoogleDriveService drive,
         CrmDiscussionMailer mailer,
+        ILogger<CrmFunctions> logger,
         IValidator<CreatePotentialDto> createPotentialValidator,
         IValidator<UpdatePotentialDto> updatePotentialValidator,
         IValidator<SetPotentialArchivedDto> archiveValidator,
@@ -80,6 +83,7 @@ public partial class CrmFunctions
         this.db = db;
         this.drive = drive;
         this.mailer = mailer;
+        this.logger = logger;
         this.createPotentialValidator = createPotentialValidator;
         this.updatePotentialValidator = updatePotentialValidator;
         this.archiveValidator = archiveValidator;
@@ -186,6 +190,8 @@ public partial class CrmFunctions
         return new OkObjectResult(item);
     }
 
+    // Following is a personal notification preference (it changes nothing on the potential), so it is open
+    // to every CRM reader including the read-only Analyst role.
     [Function("SetCrmFollow")]
     public async Task<IActionResult> SetFollowAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "crmpotentials/{id}/follow")] HttpRequestData req,
@@ -515,19 +521,19 @@ public partial class CrmFunctions
             .Where(a => a.PotentialId == id && a.DriveFileId != "")
             .Select(a => a.DriveFileId)
             .ToListAsync();
+        string? driveToken = null;
         if (fileIds.Count > 0)
         {
             var access = await TryGetCrmDriveAsync();
             if (access.Error != null) return access.Error;
-            foreach (var fileId in fileIds)
-            {
-                var deleted = await TryDeleteDriveFileAsync(access.Token!, fileId);
-                if (deleted != null) return deleted;
-            }
+            driveToken = access.Token;
         }
 
+        // Rows first, then the files: a Drive failure can only leave an unreferenced file behind.
         db.Potentials.Remove(potential);
         await db.SaveChangesAsync();
+        if (driveToken != null)
+            await RemoveDriveFilesAfterDeleteAsync(driveToken, fileIds);
         return new NoContentResult();
     }
 
@@ -1150,6 +1156,19 @@ public partial class CrmFunctions
             return (null, null, new ObjectResult("CRM folder is missing. Open App Settings and click Ensure folders.") { StatusCode = 409 });
 
         return (cred.EncryptedRefreshToken, folderId, null);
+    }
+
+    /// <summary>
+    /// Removes Drive files whose records are already deleted. A failure cannot undo the delete, so it is
+    /// logged (with the file id, so the leftover file can be found) instead of failing the request.
+    /// </summary>
+    private async Task RemoveDriveFilesAfterDeleteAsync(string token, IEnumerable<string> fileIds)
+    {
+        foreach (var fileId in fileIds)
+        {
+            if (await TryDeleteDriveFileAsync(token, fileId) != null)
+                logger.LogWarning("CRM Drive file {FileId} could not be removed after its record was deleted.", fileId);
+        }
     }
 
     private async Task<IActionResult?> TryDeleteDriveFileAsync(string token, string fileId)

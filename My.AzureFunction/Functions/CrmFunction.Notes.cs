@@ -102,11 +102,18 @@ public partial class CrmFunctions
             .Select(row => row.Name)
             .FirstOrDefaultAsync() ?? "";
 
-        var mentionedIds = await CrmUsersQuery()
+        // Only people the comment actually names with "@Name" are tagged, so a caller cannot e-mail
+        // arbitrary CRM users by listing ids the text never mentions.
+        var message = dto.Message.Trim();
+        var candidates = await CrmUsersQuery()
             .Where(user => dto.MentionedUserIds.Contains(user.Id) && user.Id != userId)
+            .Select(user => new { user.Id, user.FirstName, user.LastName, user.Email })
+            .ToListAsync();
+        var mentionedIds = candidates
+            .Where(user => message.Contains("@" + UserDisplayNameRules.Resolve(user.FirstName, user.LastName, user.Email), StringComparison.OrdinalIgnoreCase))
             .Select(user => user.Id)
             .Distinct()
-            .ToListAsync();
+            .ToList();
 
         var note = new CrmDiscussion
         {
@@ -114,7 +121,7 @@ public partial class CrmFunctions
             PotentialId = potential.PotentialId,
             CrmStageId = potential.CrmStageId,
             AuthorUserId = userId,
-            Message = dto.Message.Trim(),
+            Message = message,
             ParentCrmDiscussionId = parentId,
             NeedsAttention = dto.NeedsAttention,
             CreatedAt = DateTimeOffset.UtcNow

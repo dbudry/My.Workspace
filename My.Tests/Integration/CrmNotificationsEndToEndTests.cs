@@ -28,7 +28,7 @@ public class CrmNotificationsEndToEndTests
         await world.Harness.SetFollowPreferencesAsync(world.Manager, personalDefault: null, notifyOnFollowedActivity: false);
         var potential = await world.CreatePotentialAsync(world.Editor, "Tag test");
 
-        var posted = await world.PostAsync(world.Editor, potential.PotentialId, await NoteAsync("Please look at the budget", world.Manager.Id));
+        var posted = await world.PostAsync(world.Editor, potential.PotentialId, await NoteAsync("@Mandy Manager please look at the budget", world.Manager.Id));
         Assert.Equal(200, posted.Status);
         Assert.Null(posted.As<CrmDiscussionDto>().EmailWarning);
 
@@ -36,7 +36,7 @@ public class CrmNotificationsEndToEndTests
         Assert.Equal([world.Manager.Email], email.To);
         Assert.Equal($"CRM: {potential.Name} — you were tagged", email.Subject);
         Assert.Contains(world.Editor.Name, email.Body);
-        Assert.Contains("Please look at the budget", email.Body);
+        Assert.Contains("please look at the budget", email.Body);
     }
 
     [SqlServerFact]
@@ -74,7 +74,7 @@ public class CrmNotificationsEndToEndTests
         await world.Harness.CrmAsync("SetCrmFollow", world.Reader, "PUT", $"/api/crmpotentials/{potential.PotentialId}/follow",
             new SetCrmFollowDto { IsFollowing = true }, potential.PotentialId);
 
-        await world.PostAsync(world.Editor, potential.PotentialId, await NoteAsync("Over to you", world.Reader.Id));
+        await world.PostAsync(world.Editor, potential.PotentialId, await NoteAsync("@Rita Reader over to you", world.Reader.Id));
 
         Assert.Equal(2, mail.Sent.Count);
         Assert.All(mail.Sent, email => Assert.Equal([world.Reader.Email], email.To));

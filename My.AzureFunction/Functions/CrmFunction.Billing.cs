@@ -106,8 +106,7 @@ public partial class CrmFunctions
         db.BillingProfiles.Remove(profile);
         await db.SaveChangesAsync();
         if (driveToken != null)
-            foreach (var fileId in fileIds)
-                _ = await TryDeleteDriveFileAsync(driveToken, fileId);
+            await RemoveDriveFilesAfterDeleteAsync(driveToken, fileIds);
         return new OkObjectResult(await LoadBillingAsync(id));
     }
 
@@ -295,7 +294,7 @@ public partial class CrmFunctions
         db.BillingDocuments.Remove(document);
         await db.SaveChangesAsync();
         if (driveToken != null)
-            _ = await TryDeleteDriveFileAsync(driveToken, driveFileId);
+            await RemoveDriveFilesAfterDeleteAsync(driveToken, [driveFileId]);
         return new OkObjectResult(await LoadBillingAsync(id));
     }
 

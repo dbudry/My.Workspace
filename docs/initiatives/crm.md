@@ -14,7 +14,7 @@ A pipeline of **potentials** (deals). Each potential has an account (an Organiza
 | `User:Crm` | Read, post discussion |
 | `Editor:Crm` | Also create and edit potentials, statuses, attachments, contacts |
 | `Manager:Crm` | Also archive and delete, manage stages, relationship types, discussion email recipients, change a potential's owner |
-| `Analyst:Crm` | Read only (exact match, not on the ladder) |
+| `Analyst:Crm` | Read only (exact match, not on the ladder). May still follow/unfollow potentials — following is a personal notification preference, not a change to the potential |
 | `UserAccess:Crm` | Grant CRM roles in the Users directory |
 
 Global `Admin` does not pass CRM gates (use impersonation).
