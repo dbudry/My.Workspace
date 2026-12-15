@@ -49,7 +49,7 @@ public partial class CrmFunctions
         var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, createStageValidator);
         if (error != null) return error;
         if (!CrmStageRules.TryCanonicalOutcome(dto!.Outcome, out var outcome))
-            return new BadRequestObjectResult("Outcome must be Open, Closed Won, or Closed Lost.");
+            return new BadRequestObjectResult("Outcome must be Open, Closed Won, Billable, or Closed Lost.");
         if (await StageNameTakenAsync(dto.Name, null))
             return new BadRequestObjectResult($"A stage named \"{dto.Name.Trim()}\" already exists.");
 
@@ -80,7 +80,7 @@ public partial class CrmFunctions
         var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, updateStageValidator);
         if (error != null) return error;
         if (!CrmStageRules.TryCanonicalOutcome(dto!.Outcome, out var outcome))
-            return new BadRequestObjectResult("Outcome must be Open, Closed Won, or Closed Lost.");
+            return new BadRequestObjectResult("Outcome must be Open, Closed Won, Billable, or Closed Lost.");
 
         var stage = await db.CrmStages.FirstOrDefaultAsync(row => row.CrmStageId == dto.CrmStageId);
         if (stage == null)

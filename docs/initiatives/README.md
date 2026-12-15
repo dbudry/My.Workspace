@@ -13,6 +13,7 @@ Tracking docs for in-flight and shipped efforts. Each initiative may have a dedi
 | [Tyme submission grid and email](tyme-submission-grid.md) | `feat/#1121_tyme-grid-crm-potentials` | In progress |
 | [CRM (potentials)](crm.md) | - | **Shipped** (pipeline, board, follow, mentions, reports) |
 | [CRM billing readiness](billing.md) | - | **Shipped** |
+| [Tyme import, team reports, dashboard widgets](tyme-import-and-team-reports.md) | - | **Shipped** |
 
 ## How these docs work
 

@@ -21,7 +21,7 @@ Global `Admin` does not pass CRM gates (use impersonation).
 
 ## Settings (CRM → Settings, Manager)
 
-- **Stages:** name, default probability, outcome (Open, Closed Won, Closed Lost), order.
+- **Stages:** name, default probability, outcome (Open, Closed Won, Billable, Closed Lost), order.
 - **Relationship types:** what a contact is to us (Decision Maker, Influencer, Assessor).
 - **Discussion emails:** which CRM users get an email when a discussion is posted. Nobody is emailed until a Manager picks recipients.
 - **Lost reasons:** pick list shown when a potential is in a Closed Lost stage (see Section B).

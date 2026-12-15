@@ -114,6 +114,11 @@
                             <li><strong>Admin</strong> — users, app settings, logs, debug</li>
                         }
                     </ul>
+                    <MudText Typo="Typo.body2" Class="mt-2">
+                        The dashboard is made of widgets. Use <strong>Manage Widgets</strong> (the dashboard
+                        icon in the dashboard header) to show, hide, and rearrange them; a hidden widget does
+                        not load. Choose <strong>Done</strong> to keep your layout.
+                    </MudText>
                 </MudExpansionPanel>
                 <MudExpansionPanel Text="Access levels" Icon="@Icons.Material.Filled.Badge">
                     <MudText Typo="Typo.body2" Class="mb-2">
@@ -298,6 +303,10 @@
                         or delete when the entry is not locked.
                     </MudText>
                     <MudText Typo="Typo.body2" Class="mb-2">
+                        Left and right arrow keys step the calendar to the previous or next day, week, or
+                        month (unless you are typing or a dialog is open).
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
                         Each day with time shows a hours total next to the day number in month view,
                         and under the day name in week, work week, and day view. Empty days stay blank.
                     </MudText>
@@ -365,6 +374,29 @@
                         To fully remove access, use Google Account → Connections.
                         If you then delete those events from Google, Tyme keeps the tasks. Deleting an
                         event from Google while still connected still removes the matching unsubmitted Tyme row.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Import (WorkingHours)" Icon="@Icons.Material.Filled.UploadFile">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Tyme → Import</strong> brings your own time entries from a WorkingHours
+                        export (<code>.xlsx</code> or <code>.csv</code>) into Tyme. Keep the columns Day,
+                        Start, End, Work unit description, Duration and Task. Times are read in your Tyme
+                        time zone. Nothing is saved until you review it.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>1. Choose your export.</strong> <strong>2. Match tasks to projects</strong> —
+                        each WorkingHours task maps to a Tyme project; tasks left on "No project" import
+                        without one. <strong>3. Review entries</strong> — every row shows a status: ready,
+                        already in Tyme, repeated in the file, too long, in a submitted month, or an error.
+                        Filter by status or project, or show only rows needing attention. Only ready rows are
+                        ticked by default. Rows in a submitted month or with errors cannot be imported;
+                        too-long rows are capped at 23:59 when included.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        Choose <strong>Import</strong> to save. Entries are saved one at a time with a
+                        progress bar, and <strong>Stop</strong> ends it early — what is already saved
+                        stays. A summary lists any rows that could not be saved and why.
                     </MudText>
                 </MudExpansionPanel>
 
@@ -497,6 +529,11 @@
                         When App Settings allows it (or you are a Tyme manager/admin), an Employees
                         picker lets you include other people's time — read-only, including unsubmitted months.
                         Corrections stay on Management.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        A large range (or a whole team) loads in pages, and the page shows how many rows
+                        have arrived. Choose <strong>Cancel</strong> to stop loading; pick a smaller range
+                        or fewer employees to load faster.
                     </MudText>
                 </MudExpansionPanel>
 
@@ -854,7 +891,7 @@
                     <MudExpansionPanel Text="CRM Settings (Manager)" Icon="@Icons.Material.Filled.Tune">
                         <MudText Typo="Typo.body2" Class="mb-2">
                             Under <code>crm/settings</code>: <strong>Stages</strong> (name, default
-                            probability, outcome, order, color, and an optional per-stage override of the
+                            probability, outcome (Open, Closed Won, Billable, or Closed Lost), order, color, and an optional per-stage override of the
                             Stale days below), <strong>Relationship types</strong> (what a contact
                             is to the account), <strong>Pick lists</strong> (Lost reasons and Sources), and
                             <strong>Stale potentials</strong> (how many days without activity before the
@@ -882,8 +919,8 @@
                 <MudExpansionPanel Text="Discussion, tagging, and replies" Icon="@Icons.Material.Filled.Forum">
                     <MudText Typo="Typo.body2" Class="mb-2">
                         Any CRM user can post a comment on a potential's Discussion tab. A comment can
-                        <strong>tag</strong> one or more specific people — pick them from the Tag someone
-                        field when posting. A tagged person is always emailed immediately, with no setting
+                        <strong>tag</strong> one or more specific people — type <code>@@</code> and a name
+                        in the comment box, then pick the person from the list that appears. A tagged person is always emailed immediately, with no setting
                         that can turn that off — being tagged means someone is calling you out specifically.
                     </MudText>
                     <MudText Typo="Typo.body2" Class="mb-2">
@@ -976,7 +1013,8 @@
                         (<code>crm/board</code>) is the same potentials as columns by stage — an Editor or
                         Manager drags a card to move it to another stage, which updates its probability to
                         that stage's default and records the move in its history. Dropping on a Closed Lost
-                        stage asks for a lost reason.
+                        stage asks for a lost reason. On the Board, the left and right arrow keys scroll one
+                        stage column (unless you are typing or a dialog is open).
                     </MudText>
                     <MudText Typo="Typo.body2">
                         Filters on both views: Owner, Account, <strong>My potentials</strong>,
