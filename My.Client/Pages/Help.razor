@@ -17,12 +17,21 @@
                 Overview
             </MudNavLink>
 
-            @if (hasTyme)
+            @if (hasCrm)
             {
-                <MudNavLink OnClick="@(() => SelectScope(HelpScope.Tyme))"
-                            Icon="@Icons.Material.Filled.AccessTime"
-                            Class="@(selectedScope == HelpScope.Tyme ? "mud-nav-link-active active" : null)">
-                    Tyme
+                <MudNavLink OnClick="@(() => SelectScope(HelpScope.Crm))"
+                            Icon="@Icons.Material.Filled.Handshake"
+                            Class="@(selectedScope == HelpScope.Crm ? "mud-nav-link-active active" : null)">
+                    CRM
+                </MudNavLink>
+            }
+
+            @if (hasExpenses)
+            {
+                <MudNavLink OnClick="@(() => SelectScope(HelpScope.Expenses))"
+                            Icon="@Icons.Material.Filled.ReceiptLong"
+                            Class="@(selectedScope == HelpScope.Expenses ? "mud-nav-link-active active" : null)">
+                    Expenses
                 </MudNavLink>
             }
 
@@ -44,12 +53,12 @@
                 </MudNavLink>
             }
 
-            @if (hasExpenses)
+            @if (hasTyme)
             {
-                <MudNavLink OnClick="@(() => SelectScope(HelpScope.Expenses))"
-                            Icon="@Icons.Material.Filled.ReceiptLong"
-                            Class="@(selectedScope == HelpScope.Expenses ? "mud-nav-link-active active" : null)">
-                    Expenses
+                <MudNavLink OnClick="@(() => SelectScope(HelpScope.Tyme))"
+                            Icon="@Icons.Material.Filled.AccessTime"
+                            Class="@(selectedScope == HelpScope.Tyme ? "mud-nav-link-active active" : null)">
+                    Tyme
                 </MudNavLink>
             }
 
@@ -106,14 +115,6 @@
                         }
                     </ul>
                 </MudExpansionPanel>
-                <MudExpansionPanel Text="New versions" Icon="@Icons.Material.Filled.SystemUpdate">
-                    <MudText Typo="Typo.body2">
-                        After we publish an update, this tab reloads on its own the next time you come
-                        back to the app (or about every 15 minutes while it stays open). The version
-                        number at the bottom of the left menu matches what you are running. Click it
-                        to see what changed.
-                    </MudText>
-                </MudExpansionPanel>
                 <MudExpansionPanel Text="Access levels" Icon="@Icons.Material.Filled.Badge">
                     <MudText Typo="Typo.body2" Class="mb-2">
                         Access is scoped by module. A role looks like <code>Manager:Tyme</code>,
@@ -124,6 +125,14 @@
                     <MudText Typo="Typo.body2">
                         If a menu item is missing, you do not have access to that feature. Ask someone who
                         manages accounts to assign the right module role.
+                    </MudText>
+                </MudExpansionPanel>
+                <MudExpansionPanel Text="New versions" Icon="@Icons.Material.Filled.SystemUpdate">
+                    <MudText Typo="Typo.body2">
+                        After we publish an update, this tab reloads on its own the next time you come
+                        back to the app (or about every 15 minutes while it stays open). The version
+                        number at the bottom of the left menu matches what you are running. Click it
+                        to see what changed.
                     </MudText>
                 </MudExpansionPanel>
             </MudExpansionPanels>
@@ -165,131 +174,6 @@
                     </MudText>
                 </MudExpansionPanel>
 
-                <MudExpansionPanel Text="Tasks" Icon="@Icons.Material.Filled.Checklist">
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        <strong>Tasks</strong> has three modes (toggle at the top):
-                    </MudText>
-                    <ul class="mb-2" style="padding-left: 1.2rem;">
-                        <li class="mb-1">
-                            <strong>All</strong> — stopwatch work items and manual entries in a searchable,
-                            paged list (Project, then Details). A timer on the left marks stopwatch rows
-                            (green while running). Use <strong>New Task</strong> to add a completed entry.
-                        </li>
-                        <li class="mb-1">
-                            <strong>Week</strong> — all time for one week. Defaults to the current week;
-                            use the arrows or the date picker (Week of) to move weeks. The footer total
-                            follows App Settings for original vs adjusted time: one total when there are
-                            no corrections (or only one view is enabled); both <em>Your time</em> and
-                            <em>Adjusted</em> when the setting is Both and corrections exist.
-                        </li>
-                        <li class="mb-1">
-                            <strong>Project</strong> — choose project, week, and business/full week. Existing
-                            tasks for that project this week appear as rows (Details left, day durations across).
-                            Stopwatch time for that project is a read-only row (timer icon); open Sessions to edit.
-                            <strong>New Task</strong> adds a row; Details is optional, then enter duration
-                            (H:MM) per day. Use the edit icon next to a day to open that day's full entry
-                            dialog. Footer shows this project's day totals and an <em>All projects</em> row,
-                            lined up under the day boxes. Changes save automatically.
-                        </li>
-                    </ul>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        Column headers stay visible when the list is longer than the page (All, Week List,
-                        Week Day, and Project). The Total row on All stays visible while you scroll.
-                        On All and Week → List you can sort by Project, Details,
-                        Date, or Duration. If two timed entries share the same Project, Details, and
-                        day, Week → Day shows <strong>Multiple</strong> — hover for how to edit them
-                        one at a time (Calendar or All). That is not an error.
-                    </MudText>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        On Week → Day, day totals at the bottom include all-day hours (usually 8 hours)
-                        and line up under the duration boxes. The Total bar sits under the grid so it
-                        does not cover the last rows. Stopwatch time appears as read-only rows (timer
-                        icon); click a day to open Sessions. Overnight sessions stay on the start date
-                        (same as All, List, Reports, and Calendar) — they are not split at midnight.
-                    </MudText>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        Search sits under the page description with All / Week / Project on the same control.
-                        On Week, List / Day attach to the right of that bar. Business week / Full week stay
-                        on the far right of the row.
-                        On All it searches your full history. On Week (List or Day) it filters this
-                        week's entries. On Project it filters rows for the open project.
-                        Your last view and the week you were on are kept if you leave Tasks and come back
-                        in the same session. Left and right arrow keys move to the previous or next week
-                        (or the previous or next page on tables) unless you are typing or a dialog is open.
-                    </MudText>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        In All or Week, click a row to edit Details, project, start, or duration, or delete when unlocked.
-                        Duration accepts 02:30, :15, or 15m. <strong>Enter</strong> finishes the field.
-                        On All, Week → List, and Stopwatch, use <strong>Org</strong> / <strong>Group</strong> next to the Project
-                        column header to choose which color the bar next to each project uses. Hover the color or
-                        name to see the org or group name. Week → Day does not use that control.
-                    </MudText>
-                    <MudText Typo="Typo.body2">
-                        A <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> lock means that
-                        month is submitted — the entry opens read-only. Unsubmit (from Submit, when available)
-                        reopens the month for edits.
-                    </MudText>
-                </MudExpansionPanel>
-
-                <MudExpansionPanel Text="Original and adjusted time" Icon="@Icons.Material.Filled.CompareArrows">
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        When submitted time has been corrected for billing, what you see on
-                        <strong>Tasks</strong>, <strong>Calendar</strong>, and <strong>Reports</strong>
-                        is controlled by App Settings (admins), not a per-page choice:
-                    </MudText>
-                    <ul class="mb-2" style="padding-left: 1.2rem;">
-                        <li class="mb-1"><strong>Original</strong> — values you originally logged</li>
-                        <li class="mb-1"><strong>Adjusted</strong> — corrected values when a correction exists</li>
-                        <li class="mb-1"><strong>Both</strong> — original row plus an <strong>Adjusted</strong> overlay row</li>
-                    </ul>
-                    <MudText Typo="Typo.body2">
-                        Open an Adjusted row for a side-by-side table (original on the left, adjusted on the right).
-                        Overlay rows are read-only.
-                    </MudText>
-                </MudExpansionPanel>
-
-                <MudExpansionPanel Text="Calendar" Icon="@Icons.Material.Filled.CalendarMonth">
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        <strong>Calendar</strong> is another view of the same tracked tasks (day, week, month).
-                        Click a chip for details; click empty space to create. Right-click for edit, duplicate,
-                        or delete when the entry is not locked.
-                    </MudText>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        Each day with time shows a hours total next to the day number in month view,
-                        and under the day name in week, work week, and day view. Empty days stay blank.
-                    </MudText>
-                    <MudText Typo="Typo.body2">
-                        This is not Google Calendar. Sync with Google is under Settings (and Google Calendar below).
-                    </MudText>
-                </MudExpansionPanel>
-
-                <MudExpansionPanel Text="Reports" Icon="@Icons.Material.Filled.Assessment">
-                    <MudText Typo="Typo.body2">
-                        <strong>Reports</strong> filters your time by date and project for summaries and charts.
-                        It uses the same original / adjusted / both toggle as Tasks.
-                        Time by Project and Daily Hours can group by organization or project group
-                        and show percent or hours, same idea as the dashboard chart.
-                        When App Settings allows it (or you are a Tyme manager/admin), an Employees
-                        picker lets you include other people's time — read-only, including unsubmitted months.
-                        Corrections stay on Management.
-                    </MudText>
-                </MudExpansionPanel>
-
-                <MudExpansionPanel Text="Submit" Icon="@Icons.Material.Filled.Send">
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        <strong>Your months</strong> lists unsubmitted months you have tracked time in,
-                        through next month (so you can submit early). Submitting locks every task in that month.
-                    </MudText>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        You're not limited to completed months — if you've already entered time for the
-                        current month or a future one (for example, vacation you set up ahead of time), an
-                        <strong>Early</strong> tag lets you submit it before it ends.
-                    </MudText>
-                    <MudText Typo="Typo.body2">
-                        After submit, entries cannot be edited until the month is unsubmitted.
-                    </MudText>
-                </MudExpansionPanel>
-
                 <MudExpansionPanel Text="All-day entries" Icon="@Icons.Material.Filled.DateRange">
                     <MudText Typo="Typo.body2" Class="mb-2">
                         On the task dialog, turn on <strong>All Day</strong> for a full-day or multi-day span.
@@ -298,30 +182,6 @@
                     </MudText>
                     <MudText Typo="Typo.body2">
                         Availability entries often use All Day — see Availability below.
-                    </MudText>
-                </MudExpansionPanel>
-
-                <MudExpansionPanel Text="Projects and organizations" Icon="@Icons.Material.Filled.Folder">
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        A <strong>Project</strong> is what you log against. Optional <strong>slug</strong>
-                        (2–10 lowercase letters/digits, unique in the workspace) routes Google Calendar events
-                        with <code>[slug]</code> in the title.
-                    </MudText>
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        <strong>Project Groups</strong> organize lists and colors.
-                        Color preference is under <strong>Settings → Tyme → Project Colors</strong>.
-                        Customers and departments live under the top-level <strong>Organizations</strong>
-                        menu (its own role — see Organizations in this Help). A Tyme Manager or
-                        Manager:Tyme role does not by itself let you manage organizations.
-                    </MudText>
-                    <MudText Typo="Typo.body2">
-                        Active projects appear in pickers when logging time. A project is required
-                        when you log time; Details left blank are stored empty. Creating and editing the project
-                        catalog is under Tyme → Projects when you have that access.
-                        <strong>Download</strong> on that page saves names and slugs as a reference for
-                        <code>[slug]</code> tags in Google Calendar.
-                        When adding or editing a project, Organization is a search box like Project:
-                        type a name, scroll, or load more. Department works the same after you pick an org.
                     </MudText>
                 </MudExpansionPanel>
 
@@ -430,6 +290,35 @@
                         against those categories and mirrors a short event to the shared calendar.
                     </MudText>
                 </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Calendar" Icon="@Icons.Material.Filled.CalendarMonth">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Calendar</strong> is another view of the same tracked tasks (day, week, month).
+                        Click a chip for details; click empty space to create. Right-click for edit, duplicate,
+                        or delete when the entry is not locked.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Each day with time shows a hours total next to the day number in month view,
+                        and under the day name in week, work week, and day view. Empty days stay blank.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        This is not Google Calendar. Sync with Google is under Settings (and Google Calendar below).
+                    </MudText>
+                </MudExpansionPanel>
+
+                @if (hasTymeManager)
+                {
+                    <MudExpansionPanel Text="Data" Icon="@Icons.Material.Filled.Storage">
+                        <MudText Typo="Typo.body2">
+                            <strong>Tyme → Data</strong> has two tabs. <strong>Extraction</strong> exports
+                            selected tables to Excel. Reference tables can run without a date range;
+                            time-based tables need from/to. Organization, project, and employee filters
+                            are optional. <strong>Mirror</strong> shows last successful copy separately
+                            from the latest run. <strong>Push</strong> starts the same app-owned GitHub
+                            job as the nightly copy — it does not use the clicker's SQL login.
+                        </MudText>
+                    </MudExpansionPanel>
+                }
 
                 <MudExpansionPanel Text="Google Calendar" Icon="@Icons.Material.Filled.Event">
                     <MudText Typo="Typo.body2" Class="mb-2">
@@ -558,19 +447,139 @@
                     </MudExpansionPanel>
                 }
 
-                @if (hasTymeManager)
-                {
-                    <MudExpansionPanel Text="Data" Icon="@Icons.Material.Filled.Storage">
-                        <MudText Typo="Typo.body2">
-                            <strong>Tyme → Data</strong> has two tabs. <strong>Extraction</strong> exports
-                            selected tables to Excel. Reference tables can run without a date range;
-                            time-based tables need from/to. Organization, project, and employee filters
-                            are optional. <strong>Mirror</strong> shows last successful copy separately
-                            from the latest run. <strong>Push</strong> starts the same app-owned GitHub
-                            job as the nightly copy — it does not use the clicker's SQL login.
-                        </MudText>
-                    </MudExpansionPanel>
-                }
+                <MudExpansionPanel Text="Original and adjusted time" Icon="@Icons.Material.Filled.CompareArrows">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        When submitted time has been corrected for billing, what you see on
+                        <strong>Tasks</strong>, <strong>Calendar</strong>, and <strong>Reports</strong>
+                        is controlled by App Settings (admins), not a per-page choice:
+                    </MudText>
+                    <ul class="mb-2" style="padding-left: 1.2rem;">
+                        <li class="mb-1"><strong>Original</strong> — values you originally logged</li>
+                        <li class="mb-1"><strong>Adjusted</strong> — corrected values when a correction exists</li>
+                        <li class="mb-1"><strong>Both</strong> — original row plus an <strong>Adjusted</strong> overlay row</li>
+                    </ul>
+                    <MudText Typo="Typo.body2">
+                        Open an Adjusted row for a side-by-side table (original on the left, adjusted on the right).
+                        Overlay rows are read-only.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Projects and organizations" Icon="@Icons.Material.Filled.Folder">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        A <strong>Project</strong> is what you log against. Optional <strong>slug</strong>
+                        (2–10 lowercase letters/digits, unique in the workspace) routes Google Calendar events
+                        with <code>[slug]</code> in the title.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Project Groups</strong> organize lists and colors.
+                        Color preference is under <strong>Settings → Tyme → Project Colors</strong>.
+                        Customers and departments live under the top-level <strong>Organizations</strong>
+                        menu (its own role — see Organizations in this Help). A Tyme Manager or
+                        Manager:Tyme role does not by itself let you manage organizations.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        Active projects appear in pickers when logging time. A project is required
+                        when you log time; Details left blank are stored empty. Creating and editing the project
+                        catalog is under Tyme → Projects when you have that access.
+                        <strong>Download</strong> on that page saves names and slugs as a reference for
+                        <code>[slug]</code> tags in Google Calendar.
+                        When adding or editing a project, Organization is a search box like Project:
+                        type a name, scroll, or load more. Department works the same after you pick an org.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Reports" Icon="@Icons.Material.Filled.Assessment">
+                    <MudText Typo="Typo.body2">
+                        <strong>Reports</strong> filters your time by date and project for summaries and charts.
+                        It uses the same original / adjusted / both toggle as Tasks.
+                        Time by Project and Daily Hours can group by organization or project group
+                        and show percent or hours, same idea as the dashboard chart.
+                        When App Settings allows it (or you are a Tyme manager/admin), an Employees
+                        picker lets you include other people's time — read-only, including unsubmitted months.
+                        Corrections stay on Management.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Submit" Icon="@Icons.Material.Filled.Send">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Your months</strong> lists unsubmitted months you have tracked time in,
+                        through next month (so you can submit early). Submitting locks every task in that month.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        You're not limited to completed months — if you've already entered time for the
+                        current month or a future one (for example, vacation you set up ahead of time), an
+                        <strong>Early</strong> tag lets you submit it before it ends.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        After submit, entries cannot be edited until the month is unsubmitted.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Tasks" Icon="@Icons.Material.Filled.Checklist">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Tasks</strong> has three modes (toggle at the top):
+                    </MudText>
+                    <ul class="mb-2" style="padding-left: 1.2rem;">
+                        <li class="mb-1">
+                            <strong>All</strong> — stopwatch work items and manual entries in a searchable,
+                            paged list (Project, then Details). A timer on the left marks stopwatch rows
+                            (green while running). Use <strong>New Task</strong> to add a completed entry.
+                        </li>
+                        <li class="mb-1">
+                            <strong>Week</strong> — all time for one week. Defaults to the current week;
+                            use the arrows or the date picker (Week of) to move weeks. The footer total
+                            follows App Settings for original vs adjusted time: one total when there are
+                            no corrections (or only one view is enabled); both <em>Your time</em> and
+                            <em>Adjusted</em> when the setting is Both and corrections exist.
+                        </li>
+                        <li class="mb-1">
+                            <strong>Project</strong> — choose project, week, and business/full week. Existing
+                            tasks for that project this week appear as rows (Details left, day durations across).
+                            Stopwatch time for that project is a read-only row (timer icon); open Sessions to edit.
+                            <strong>New Task</strong> adds a row; Details is optional, then enter duration
+                            (H:MM) per day. Use the edit icon next to a day to open that day's full entry
+                            dialog. Footer shows this project's day totals and an <em>All projects</em> row,
+                            lined up under the day boxes. Changes save automatically.
+                        </li>
+                    </ul>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Column headers stay visible when the list is longer than the page (All, Week List,
+                        Week Day, and Project). The Total row on All stays visible while you scroll.
+                        On All and Week → List you can sort by Project, Details,
+                        Date, or Duration. If two timed entries share the same Project, Details, and
+                        day, Week → Day shows <strong>Multiple</strong> — hover for how to edit them
+                        one at a time (Calendar or All). That is not an error.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        On Week → Day, day totals at the bottom include all-day hours (usually 8 hours)
+                        and line up under the duration boxes. The Total bar sits under the grid so it
+                        does not cover the last rows. Stopwatch time appears as read-only rows (timer
+                        icon); click a day to open Sessions. Overnight sessions stay on the start date
+                        (same as All, List, Reports, and Calendar) — they are not split at midnight.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Search sits under the page description with All / Week / Project on the same control.
+                        On Week, List / Day attach to the right of that bar. Business week / Full week stay
+                        on the far right of the row.
+                        On All it searches your full history. On Week (List or Day) it filters this
+                        week's entries. On Project it filters rows for the open project.
+                        Your last view and the week you were on are kept if you leave Tasks and come back
+                        in the same session. Left and right arrow keys move to the previous or next week
+                        (or the previous or next page on tables) unless you are typing or a dialog is open.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        In All or Week, click a row to edit Details, project, start, or duration, or delete when unlocked.
+                        Duration accepts 02:30, :15, or 15m. <strong>Enter</strong> finishes the field.
+                        On All, Week → List, and Stopwatch, use <strong>Org</strong> / <strong>Group</strong> next to the Project
+                        column header to choose which color the bar next to each project uses. Hover the color or
+                        name to see the org or group name. Week → Day does not use that control.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        A <MudIcon Icon="@Icons.Material.Filled.Lock" Size="Size.Small" /> lock means that
+                        month is submitted — the entry opens read-only. Unsubmit (from Submit, when available)
+                        reopens the month for edits.
+                    </MudText>
+                </MudExpansionPanel>
             </MudExpansionPanels>
         }
         else if (selectedScope == HelpScope.Intranet)
@@ -762,6 +771,283 @@
                 }
             </MudExpansionPanels>
         }
+        else if (selectedScope == HelpScope.Crm)
+        {
+            <MudText Typo="Typo.h6" Class="mb-3">CRM</MudText>
+            <MudExpansionPanels MultiExpansion="true" Elevation="1">
+                <MudExpansionPanel Text="Getting started — day to day" Icon="@Icons.Material.Filled.Explore" Expanded="true">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        This is a walkthrough of how to actually work a deal, start to finish. For what each
+                        field and button does, see the panels below.
+                    </MudText>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">1. Start your day on Board or List</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Open <strong>CRM → Board</strong> for a visual view by stage, or
+                        <strong>CRM → List</strong> for a sortable table — same potentials, two views.
+                        Turn on the <strong>My potentials</strong> filter so you only see deals you own, then
+                        check <strong>Overdue</strong> (a next action is past due) and <strong>Stale only</strong>
+                        (nothing has happened on it in a while). Those two filters are your to-do list.
+                    </MudText>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">2. Add a new potential when a deal starts</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Click <strong>New Potential</strong>, name it, pick the Account (Organization) and
+                        contact, and set a Source if you know where it came from (referral, website, etc.).
+                        It starts in the first stage (usually Lead) with that stage's default probability.
+                    </MudText>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">3. Move it forward as the deal progresses</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        On Board, drag the card to the next stage as the conversation moves forward — probability
+                        updates automatically to that stage's default (you can still type a different number).
+                        Each move is recorded in the potential's stage history, so anyone opening it later can
+                        see when it changed stage on the <strong>Activity</strong> tab.
+                    </MudText>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">4. Keep it moving — next action and notes</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Always set a <strong>Next action</strong> and due date — "Call Thursday to confirm
+                        budget" beats leaving it blank, and it is what keeps the deal off your Overdue list.
+                        Use the <strong>Discussion</strong> tab to leave a note anyone can read later
+                        ("Talked to Jane, she's waiting on her VP"). <strong>Tag</strong> a teammate in a
+                        comment if you specifically need them to see it — they get an email right away.
+                        <strong>Follow</strong> a potential if you just want to be kept in the loop on its
+                        activity without being tagged on every comment.
+                    </MudText>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">5. Close it — Won or Lost</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Move the card into a Closed Won or Closed Lost stage. Losing asks for a
+                        <strong>Lost reason</strong> (price, timing, competitor, etc.) — pick the closest one so
+                        the loss shows up correctly in reporting. <strong>Actual Close</strong> is filled in with
+                        today's date when you close it; open the potential and change it if the deal really
+                        closed on a different day.
+                    </MudText>
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">For managers — running the pipeline</MudText>
+                    <MudText Typo="Typo.body2">
+                        Use <strong>CRM → Reporting</strong> for a flat, exportable view of every potential
+                        across the team. Select rows on List and use <strong>Move stage or change owner</strong> to update several
+                        potentials at once (for example reassigning a departing rep's book), and
+                        <strong>CRM → Settings</strong> to adjust stages, lost reasons, and sources as your
+                        sales process changes.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="What CRM is" Icon="@Icons.Material.Filled.Handshake">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>CRM</strong> tracks <strong>potentials</strong> (deals) through a pipeline of
+                        <strong>stages</strong> — Lead, Qualified, Value Proposition, Proposal, Negotiation,
+                        and a Closed Won or Closed Lost outcome by default (a Manager can rename, add, remove,
+                        and reorder stages). Each potential has an account (Organization), a contact, a
+                        probability, a forecast amount, close dates, a next action, a status history, a
+                        discussion thread, and attachments.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        <code>User:Crm</code> can view and post to discussions. <code>Editor:Crm</code> can
+                        also create and edit potentials, statuses, attachments, and contacts.
+                        <code>Manager:Crm</code> can also archive, delete, reassign the owner, manage stages,
+                        relationship types, and pick lists — and includes Editor. <code>Analyst:Crm</code> is
+                        read-only (not on the ladder — it does not include User, Editor, or Manager).
+                        <code>UserAccess:Crm</code> assigns CRM roles on Users. Workspace <code>Admin</code>
+                        does not open this menu on its own — use impersonation.
+                    </MudText>
+                </MudExpansionPanel>
+
+                @if (hasCrmManager)
+                {
+                    <MudExpansionPanel Text="CRM Settings (Manager)" Icon="@Icons.Material.Filled.Tune">
+                        <MudText Typo="Typo.body2" Class="mb-2">
+                            Under <code>crm/settings</code>: <strong>Stages</strong> (name, default
+                            probability, outcome, order, color, and an optional per-stage override of the
+                            Stale days below), <strong>Relationship types</strong> (what a contact
+                            is to the account), <strong>Pick lists</strong> (Lost reasons and Sources), and
+                            <strong>Stale potentials</strong> (how many days without activity before the
+                            Stale chip appears, 1–365, default 14 — a stage can override this with its own
+                            number, leave it blank to use the module default).
+                        </MudText>
+                        <MudText Typo="Typo.body2" Class="mb-2">
+                            A stage's <strong>color</strong> (one of five swatches) shows as an accent on
+                            Board columns, Dashboard stage tiles, and the Reporting page's Stage column —
+                            more than one stage may share a color.
+                        </MudText>
+                        <MudText Typo="Typo.body2" Class="mb-2">
+                            <strong>Auto-calculate Forecast Amount</strong> toggles whether a potential's
+                            Forecast Amount keeps recomputing from Deal Amount × Probability. Turn it
+                            off if your team wants to set Forecast Amount by hand instead.
+                        </MudText>
+                        <MudText Typo="Typo.body2">
+                            A stage's outcome cannot be changed while potentials still sit in it — move them
+                            to another stage first. A stage, lost reason, or source still in use cannot be
+                            removed.
+                        </MudText>
+                    </MudExpansionPanel>
+                }
+
+                <MudExpansionPanel Text="Discussion, tagging, and replies" Icon="@Icons.Material.Filled.Forum">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Any CRM user can post a comment on a potential's Discussion tab. A comment can
+                        <strong>tag</strong> one or more specific people — pick them from the Tag someone
+                        field when posting. A tagged person is always emailed immediately, with no setting
+                        that can turn that off — being tagged means someone is calling you out specifically.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        A comment can also be <strong>flagged for review</strong> at post time, which shows a
+                        "Needs attention" chip on it. Replies go one level deep — you can reply to a top-level
+                        comment, but not to a reply.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        This is separate from the "Discussion emails" blanket list that used to exist — that
+                        list is retired. Who gets emailed about a comment now comes entirely from tagging
+                        (above) and following (below).
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Billing, contacts and close dates" Icon="@Icons.Material.Filled.Receipt">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Billable</strong> is a stage outcome that follows Closed Won. A potential can enter a
+                        Billable stage only when it is ready for billing: an agreement document, a purchase order
+                        document, a PO number, a billable contact name and email, and an invoicing method. Open the
+                        <strong>Billing</strong> tab on a won potential to fill these in. The billing schedule
+                        (expected date, amount and milestone) unlocks once the potential is ready. A potential with
+                        billing details cannot be deleted until they are removed.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        A potential's Account can be an organization or a department inside it. Pick the organization, then
+                        optionally a department; the list, board, report and CSV show it as "Sample Org - Planning". Filtering by
+                        Account picks the whole organization, departments included.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        The billable contact is picked from the contacts on the potential's account that have the Billing
+                        role. To use someone who is not a contact yet, type their name, email and optionally phone: saving adds them to the
+                        account's contacts with the Billing role and an optional relationship type (this needs the Editor role
+                        on Organizations).
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        A CRM Manager can mark a potential billable without meeting every condition (a "Billable override"
+                        with a reason) only when a global Admin has turned on "Let CRM Managers override billing readiness"
+                        under App Settings, CRM. It is off by default. Turning it off stops new overrides; overrides already
+                        set stay until a Manager removes them.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        While a potential is in a Billable stage its billing must stay ready: deleting the last agreement or
+                        PO document, clearing a required field, or removing the override is refused. Move the potential out
+                        of Billable first.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Invoicing methods are managed by a CRM Manager under CRM Settings, Pick lists.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        A potential can have several contacts; the first is the primary contact. The Status panel on
+                        the right of the Details tab opens on the potential's current stage; choose All to see every stage, and use View full history to search them. The Activity tab shows each status in full.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        The CRM Report page has a List | Close Dates switch. Close Dates shows one column per month with count,
+                        Deal Amount and Forecast Amount totals. It opens on last month, this month and next month. Change
+                        the Close Date range to show other months (up to 12; the clear button in the field brings back the default),
+                        and use the sort icon to order the potentials inside each column, like on the Board.
+                        The List, Board and Report all have the same Close Date filter. It uses the actual close date, or the
+                        forecast close when there is none. Use the clear button in the field to remove it. The List and Board load only what
+                        you filter for (Stage, Owner, Account); by default only Closed Lost is hidden. Check just the Billable stage to see only what is billable. Click a column header to sort and click it again to flip the direction. Pick 25, 50 or 100 rows per page under the list, and click a group heading to fold it (Collapse all and Expand all are above the list). On the Board, the sort icon sets the order of the cards in each column.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Following" Icon="@Icons.Material.Filled.Star">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Following</strong> a potential puts it on your "CRM following" dashboard tile
+                        and emails you when a discussion is posted on it. It is independent of tagging —
+                        following controls whether you hear about general activity; tagging always reaches
+                        you regardless of whether you follow.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        Follow or unfollow any specific potential from its own page with the Follow button.
+                        Your personal default for potentials you have not chosen individually — and whether
+                        you get emailed about activity on potentials you follow — are both under
+                        <strong>Settings → CRM</strong>. A workspace-wide starting default (does everyone
+                        start out following everything, or nothing) is set by a global Admin under
+                        <strong>App Settings → CRM</strong>; your own personal default and any specific
+                        potential always override it.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        The "CRM following" dashboard tile is optional — use the dashboard's Manage Widgets
+                        control to show or hide it (and any other dashboard tile) so it does not load unless
+                        you want it.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="List and Board" Icon="@Icons.Material.Filled.ViewColumn">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>List</strong> is a sortable, filterable table. <strong>Board</strong>
+                        (<code>crm/board</code>) is the same potentials as columns by stage — an Editor or
+                        Manager drags a card to move it to another stage, which updates its probability to
+                        that stage's default and records the move in its history. Dropping on a Closed Lost
+                        stage asks for a lost reason.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        Filters on both views: Owner, Account, <strong>My potentials</strong>,
+                        <strong>Overdue</strong> (next action past due), <strong>Stale only</strong> (no
+                        activity for the configured number of days — an edit, status, discussion post, or
+                        attachment counts as activity), <strong>Following</strong> (potentials you follow —
+                        see below), and View Archived.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Next action, stale, bulk update, export" Icon="@Icons.Material.Filled.Checklist">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        An Editor can set, change, or clear a potential's <strong>next action</strong> and due
+                        date right from the list row menu or a board card, without opening the potential.
+                        A past-due next action on an open potential shows an Overdue chip.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        An Editor can tick several rows on the List and move them all to a stage at once
+                        (bulk update, up to 200 at a time); a Manager can also reassign the owner in the same
+                        action. Moving a batch into a Closed Lost stage asks for one lost reason that applies
+                        to all of them.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        <strong>Export CSV</strong> downloads exactly what the List is currently showing —
+                        after every filter, search, and sort you have applied.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Reporting page" Icon="@Icons.Material.Filled.Assessment">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <code>crm/report</code> is a flat grid of every potential, with its own Stage,
+                        Close Date, and Search filters — no grouping. The List | Close Dates switch sits right after the Close Date field, and at the far right in Close Dates.
+                        Click a column header to sort, and click it again to flip the direction. Use the <strong>Columns</strong>
+                        picker to show, hide, and reorder columns, and the <strong>Stage Row Highlight</strong>
+                        switch to tint each row by its stage color instead of just the Stage column's border.
+                        Both choices are remembered for you personally.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        Its Download menu offers plain <strong>CSV</strong>, or <strong>Excel</strong> /
+                        <strong>PDF</strong> (capped at 10,000 rows) — the Excel and PDF files carry the
+                        stage color, since a CSV cannot.
+                    </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Potential details: fields, attachments, Back" Icon="@Icons.Material.Filled.Description">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Probability</strong>, <strong>Deal Amount</strong>, and
+                        <strong>Forecast Amount</strong> are three always-editable fields. Forecast Amount is
+                        Deal Amount × Probability % (10% of $1,000 is $100). It recalculates by itself when your
+                        workspace's Auto-calculate setting is on and you have not typed a different number into it.
+                        A manually set Forecast Amount shows what the auto value would be; the reset button puts the
+                        auto value back, and you still need to press Save to keep it.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        The <strong>Back</strong> button at the top of the page (next to Follow/Save/Archive/
+                        Delete) returns to the exact screen you opened the potential from — List or Board —
+                        with its filters and sort still in place, instead of always going back to a fresh List.
+                    </MudText>
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        An Editor can drop or pick multiple files at once on the <strong>Attachments</strong>
+                        tab. An Editor can also pick <strong>Edit contact</strong> beside the contact field to
+                        change its name, type, title, phone, and email without leaving the page.
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        A <strong>Lost reason</strong> is required when a potential sits in a Closed Lost
+                        stage; a <strong>Source</strong> (where the potential came from) is optional on any
+                        potential. Both come from pick lists a Manager maintains.
+                    </MudText>
+                </MudExpansionPanel>
+            </MudExpansionPanels>
+        }
         else if (selectedScope == HelpScope.Settings)
         {
             <MudText Typo="Typo.h6" Class="mb-3">Settings</MudText>
@@ -773,13 +1059,6 @@
                     <MudText Typo="Typo.body2">
                         <strong>Settings → Display Preferences</strong>: 12- or 24-hour clock and time zone
                         (day boundaries for tracking and reports). Preferences save as soon as you change them.
-                    </MudText>
-                </MudExpansionPanel>
-                <MudExpansionPanel Text="Session expired" Icon="@Icons.Material.Filled.Warning">
-                    <MudText Typo="Typo.body2">
-                        If Google sign-in cannot refresh, a yellow banner asks you to sign in again.
-                        A running stopwatch keeps local state — sign in and continue. Server saves fail
-                        until you re-authenticate.
                     </MudText>
                 </MudExpansionPanel>
                 @if (hasTyme)
@@ -800,6 +1079,13 @@
                         </MudText>
                     </MudExpansionPanel>
                 }
+                <MudExpansionPanel Text="Session expired" Icon="@Icons.Material.Filled.Warning">
+                    <MudText Typo="Typo.body2">
+                        If Google sign-in cannot refresh, a yellow banner asks you to sign in again.
+                        A running stopwatch keeps local state — sign in and continue. Server saves fail
+                        until you re-authenticate.
+                    </MudText>
+                </MudExpansionPanel>
             </MudExpansionPanels>
         }
         else if (selectedScope == HelpScope.Security)
@@ -825,6 +1111,14 @@
                         Intranet files and expense receipts use the workspace Drive connected under
                         App Settings → Drive, not each employee's Drive.
                     </MudText>
+                </MudExpansionPanel>
+
+                <MudExpansionPanel Text="Data handling" Icon="@Icons.Material.Filled.Storage">
+                    <ul class="mb-0" style="padding-left: 1.2rem;">
+                        <li class="mb-1">Team time views and corrections stay inside the Tyme module scope — a Tyme role never sees Intranet data or vice versa.</li>
+                        <li class="mb-1">Intranet page HTML is sanitized on save; uploads follow the file-type policy set in App Settings; embedded media is proxied rather than linked directly.</li>
+                        <li class="mb-1">Deleting a user, organization, or project is gated separately from normal edit access, and some of it can be disabled entirely per workspace policy (App Settings → deletion gates).</li>
+                    </ul>
                 </MudExpansionPanel>
 
                 <MudExpansionPanel Text="The gated API" Icon="@Icons.Material.Filled.Lock">
@@ -867,14 +1161,6 @@
                     </MudText>
                 </MudExpansionPanel>
 
-                <MudExpansionPanel Text="Data handling" Icon="@Icons.Material.Filled.Storage">
-                    <ul class="mb-0" style="padding-left: 1.2rem;">
-                        <li class="mb-1">Team time views and corrections stay inside the Tyme module scope — a Tyme role never sees Intranet data or vice versa.</li>
-                        <li class="mb-1">Intranet page HTML is sanitized on save; uploads follow the file-type policy set in App Settings; embedded media is proxied rather than linked directly.</li>
-                        <li class="mb-1">Deleting a user, organization, or project is gated separately from normal edit access, and some of it can be disabled entirely per workspace policy (App Settings → deletion gates).</li>
-                    </ul>
-                </MudExpansionPanel>
-
                 <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-2">
                     This page covers the practical basics. For the full technical write-up — the exact
                     request pipeline, role-shape validation, session invalidation, and diagrams — see
@@ -902,21 +1188,6 @@
                         <li>Expenses: default currency, who enters exchange rates, and credits on or off plus how a credit is entered</li>
                     </ul>
                 </MudExpansionPanel>
-                <MudExpansionPanel Text="Users" Icon="@Icons.Material.Filled.People">
-                    <MudText Typo="Typo.body2" Class="mb-2">
-                        <strong>Admin → Users</strong>: Add User uses a role picker grouped by module.
-                        Scoped admins can see every account and assign roles inside their module.
-                        Roles in other modules stay as they are — they are not removed on save.
-                        Set inactive/active, archive, force re-sign-in, revoke Google permissions,
-                        optional permanent delete, and pull Google events are global Admin only.
-                    </MudText>
-                </MudExpansionPanel>
-                <MudExpansionPanel Text="Logs" Icon="@Icons.Material.Filled.Article">
-                    <MudText Typo="Typo.body2">
-                        <strong>Admin → Logs</strong> queries Application Insights for troubleshooting.
-                        Timestamps display in local time.
-                    </MudText>
-                </MudExpansionPanel>
                 <MudExpansionPanel Text="Debug" Icon="@Icons.Material.Filled.BugReport">
                     <MudText Typo="Typo.body2">
                         <strong>Admin → Debug</strong> is global Admin only. <strong>Google Calendar</strong>
@@ -930,6 +1201,21 @@
                     <MudText Typo="Typo.body2">
                         Impersonate a module role to exercise Tyme, Intranet, or Organizations without
                         permanently holding that access. Exit from the banner or account menu when finished.
+                    </MudText>
+                </MudExpansionPanel>
+                <MudExpansionPanel Text="Logs" Icon="@Icons.Material.Filled.Article">
+                    <MudText Typo="Typo.body2">
+                        <strong>Admin → Logs</strong> queries Application Insights for troubleshooting.
+                        Timestamps display in local time.
+                    </MudText>
+                </MudExpansionPanel>
+                <MudExpansionPanel Text="Users" Icon="@Icons.Material.Filled.People">
+                    <MudText Typo="Typo.body2" Class="mb-2">
+                        <strong>Admin → Users</strong>: Add User uses a role picker grouped by module.
+                        Scoped admins can see every account and assign roles inside their module.
+                        Roles in other modules stay as they are — they are not removed on save.
+                        Set inactive/active, archive, force re-sign-in, revoke Google permissions,
+                        optional permanent delete, and pull Google events are global Admin only.
                     </MudText>
                 </MudExpansionPanel>
             </MudExpansionPanels>
@@ -974,6 +1260,7 @@
         Intranet,
         Organizations,
         Expenses,
+        Crm,
         Settings,
         Security,
         Admin
@@ -992,6 +1279,8 @@
     private bool hasOrganizationsEditor;
     private bool hasExpenses;
     private bool hasExpensesManager;
+    private bool hasCrm;
+    private bool hasCrmManager;
     private bool isGlobalAdmin;
 
     protected override async Task OnInitializedAsync()
@@ -1012,6 +1301,8 @@
         hasOrganizationsEditor = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Organizations, Constants.Roles.Editor);
         hasExpenses = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Expenses, Constants.Roles.User);
         hasExpensesManager = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Expenses, Constants.Roles.Manager);
+        hasCrm = Constants.Roles.HasCrmRead(user);
+        hasCrmManager = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Manager);
 
         // Land on the first module the user can use when Help opens.
         if (hasTyme)
@@ -1022,6 +1313,8 @@
             selectedScope = HelpScope.Organizations;
         else if (hasExpenses)
             selectedScope = HelpScope.Expenses;
+        else if (hasCrm)
+            selectedScope = HelpScope.Crm;
         else
             selectedScope = HelpScope.Overview;
     }

@@ -11,6 +11,8 @@ Tracking docs for in-flight and shipped efforts. Each initiative may have a dedi
 | [Expenses](expenses.md) | `feature/port-expenses-and-fixes` | Porting expenses + App Drive + related fixes |
 | [Project Color Preference](project-color-preference.md) | `fix/calendar-sync-bounds` | Shipped 2026-05-18 |
 | [Tyme submission grid and email](tyme-submission-grid.md) | `feat/#1121_tyme-grid-crm-potentials` | In progress |
+| [CRM (potentials)](crm.md) | - | **Shipped** (pipeline, board, follow, mentions, reports) |
+| [CRM billing readiness](billing.md) | - | **Shipped** |
 
 ## How these docs work
 

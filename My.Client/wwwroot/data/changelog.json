@@ -5,6 +5,342 @@
     "changes": [
       {
         "type": "Added",
+        "text": "Tyme → Import loads time entries from an XLSX or CSV export, checks each row, and lets you pick which rows to import."
+      },
+      {
+        "type": "Added",
+        "text": "Left and Right arrow keys move the CRM board one stage column and step the Tyme calendar to the previous or next month, week or day."
+      },
+      {
+        "type": "Changed",
+        "text": "CRM Report: Stage is now a multi-select like the list and board, and Search sits first in the same filter bar."
+      },
+      {
+        "type": "Added",
+        "text": "CRM list, board and report: one compact Close Date range filter (actual close, else forecast close). The report Close Dates view uses it as a month range (up to 12 columns) and has the board sort menu. The report toolbar is now one row."
+      },
+      {
+        "type": "Added",
+        "text": "CRM Report List: click a column header to sort, and click it again to flip ascending and descending."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM board: the board scrolls inside the page, so the horizontal scrollbar stays on screen with long columns."
+      },
+      {
+        "type": "Fixed",
+        "text": "Tyme: clicking an all-day or multi-entry cell in the Tasks week grid opened a read-only dialog that wrongly said the month was submitted. It now opens for editing unless the month is really submitted."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: Billable stage outcome after Closed Won, and a Billing tab on the potential with a readiness checklist, agreement and purchase order documents, PO number, billable contact, invoicing method and a billing schedule. A potential can enter a Billable stage only when it is ready. Existing Closed Won potentials stay in Closed Won until ready."
+      },
+      {
+        "type": "Changed",
+        "text": "CRM: a potential in a Billable stage must stay ready for billing, so deleting its last agreement or PO document, clearing a required billing detail, or removing its override is refused."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: a global Admin can allow CRM Managers to override billing readiness (App Settings, CRM). Off by default. A Manager can also remove a billing record."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: Invoicing methods pick list (Postal mail by default). Pick lists and relationship types now stay in alphabetical order."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potential: the Account can be an organization or a department inside it, shown as \"Sample Org - Planning\" on the list, board, report and CSV."
+      },
+      {
+        "type": "Added",
+        "text": "CRM Billing: billable contact phone number."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potential: several contacts, and a searchable billing contact picker that lists the account's Billing-role contacts. A new billable contact is added to the account with the Billing role and an optional relationship type."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM Billing inputs no longer trigger browser and password-manager autofill menus."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potential: Status panel on the right opens on the current stage, with All for every stage, a sort arrow and View full history."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM potential Activity tab shows status and discussion text in full instead of cutting it off."
+      },
+      {
+        "type": "Added",
+        "text": "CRM Report: Close dates view with last, this and next month totals."
+      },
+      {
+        "type": "Added",
+        "text": "CRM List: choose 25, 50 or 100 rows per page, fold groups up and down, and click a column header again to flip the sort. The Board has a small sort icon in place of the Sort by menu."
+      },
+      {
+        "type": "Changed",
+        "text": "CRM List and Board filter, sort and page on the server, with Stage (including Billable), Owner and Account multi-select. By default only Closed Lost is hidden. Include Billable and No owner are gone."
+      },
+      {
+        "type": "Changed",
+        "text": "CRM fields renamed: Deal Amount and Forecast Amount."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM Forecast Amount is backfilled for older potentials, and one rule now drives Board, Dashboard, Report and CSV totals."
+      },
+      {
+        "type": "Changed",
+        "text": "Help and initiative docs cover billing, the Close dates view, the Status panel and the new List and Board controls."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potential page: a Back control returns to the exact prior Pipeline/Board screen, filters and sort included."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: each pipeline stage can set its own stale-days threshold, overriding the module default."
+      },
+      {
+        "type": "Added",
+        "text": "CRM Reporting page can export the current grid to CSV, matching the Pipeline export."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potential: Probability, Forecast Revenue, and Expected Revenue are independently editable, with an Auto-Calculate toggle in CRM Settings."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potential attachments: drag-and-drop, multi-file upload replaces the single native file picker."
+      },
+      {
+        "type": "Changed",
+        "text": "CRM nav menu: Board is now the first link, ahead of List."
+      },
+      {
+        "type": "Fixed",
+        "text": "Admin > Users role search no longer buries the CRM scope and its Analyst role at the end of every result."
+      },
+      {
+        "type": "Added",
+        "text": "CRM discussion comments support inline @mention autocomplete instead of a separate \"Tag someone\" picker."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: owner and followers get emailed when a potential's fields change, and the owner is always notified when reassigned."
+      },
+      {
+        "type": "Added",
+        "text": "CRM discussion Post/Post reply shows a loading spinner while the comment is saving."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM mention suggestion menu now appears under the caret and can be selected with the mouse, not just the keyboard."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: each pipeline stage can have its own color, shown on the stage selector on a potential."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM potential page: added spacing below the stage tabs so content isn't crowded against them."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM board: clicking a card's title now reliably opens the potential instead of sometimes being swallowed by drag-and-drop."
+      },
+      {
+        "type": "Fixed",
+        "text": "CRM board: toggling a filter (e.g. Stale only) no longer leaves leftover cards from the previous filter on the board."
+      },
+      {
+        "type": "Added",
+        "text": "CRM: follow a potential to see it on a new dashboard tile and get emailed about its discussion posts; set your own default on Settings."
+      },
+      {
+        "type": "Added",
+        "text": "CRM discussions can now tag specific people — a tagged person is always emailed immediately, independent of following."
+      },
+      {
+        "type": "Added",
+        "text": "CRM discussion replies go one level deep, and a comment can be flagged for review."
+      },
+      {
+        "type": "Added",
+        "text": "Dashboard: a Manage Widgets control lets you hide any tile so it stops loading; renamed widget labels for clarity."
+      },
+      {
+        "type": "Added",
+        "text": "In-app Help now has a CRM guide, and every Help section's topics are alphabetized."
+      },
+      {
+        "type": "Fixed",
+        "text": "A new user's CRM discussion-notify preference now correctly defaults to on."
+      },
+      {
+        "type": "Changed",
+        "text": "The old blanket \"Discussion emails\" recipient list is retired, replaced by follow and tagging."
+      },
+      {
+        "type": "Fixed",
+        "text": "A Tyme team report over many employees or a wide date range no longer freezes the page while it loads."
+      },
+      {
+        "type": "Fixed",
+        "text": "Cancel on a loading Tyme team report now actually stops it."
+      },
+      {
+        "type": "Added",
+        "text": "A Tyme team report shows its total row count and page-by-page progress while it loads."
+      },
+      {
+        "type": "Fixed",
+        "text": "Editing a contact from a CRM potential now needs Editor on Organizations, same as elsewhere; the Edit contact button no longer shows without it."
+      },
+      {
+        "type": "Fixed",
+        "text": "A CRM list load that would not finish within 10,000 rows now shows an error instead of a silently partial list."
+      },
+      {
+        "type": "Fixed",
+        "text": "The CRM list and board now show every potential, not just the first 50, so filters, column totals and Export CSV cover them all."
+      },
+      {
+        "type": "Fixed",
+        "text": "The Stale only, My potentials and Archived switches on the CRM list and board no longer show an older answer after a quick toggle, and they keep your Owner and Account choice."
+      },
+      {
+        "type": "Fixed",
+        "text": "A load that fails now shows an error instead of an empty CRM list."
+      },
+      {
+        "type": "Fixed",
+        "text": "Ticked rows that a CRM filter hides are no longer changed by Move stage or Change owner."
+      },
+      {
+        "type": "Fixed",
+        "text": "A reopened potential no longer keeps its old Actual Close date. Actual Close can only be set on a closed stage."
+      },
+      {
+        "type": "Fixed",
+        "text": "An archived potential can no longer be edited until a Manager restores it."
+      },
+      {
+        "type": "Fixed",
+        "text": "A stage that has potentials in it can no longer change its outcome."
+      },
+      {
+        "type": "Fixed",
+        "text": "The CRM dashboard Overdue count uses your calendar day, so it matches the list."
+      },
+      {
+        "type": "Changed",
+        "text": "The CRM search boxes search as you type."
+      },
+      {
+        "type": "Changed",
+        "text": "The CRM list is now aligned columns, two lines per row, with sortable column headers. On a phone each row stacks."
+      },
+      {
+        "type": "Added",
+        "text": "Set, change or clear a potential's next action from the CRM list row menu or a board card, without opening the potential."
+      },
+      {
+        "type": "Added",
+        "text": "Tick several potentials on the CRM list to move them to a stage. A CRM Manager can also change their owner."
+      },
+      {
+        "type": "Added",
+        "text": "Export CSV on the CRM list downloads the potentials you are looking at, after your filters and sort."
+      },
+      {
+        "type": "Added",
+        "text": "Edit a contact's name, type, title, phone and email from the potential page."
+      },
+      {
+        "type": "Changed",
+        "text": "The CRM list shows each potential on two lines so everything fits: name and amount first, then account, contact, owner, stage, probability, close date and next action."
+      },
+      {
+        "type": "Added",
+        "text": "The CRM list can be sorted (next action, close date, amount, last activity, name, account, stage) and grouped (account, owner, stage), and filtered by owner, account and overdue next actions."
+      },
+      {
+        "type": "Added",
+        "text": "The CRM board has the same owner, account, overdue, stale and sort choices. Sort orders the cards inside each column."
+      },
+      {
+        "type": "Added",
+        "text": "The CRM list and board remember your last sort, group and filter choices in this browser."
+      },
+      {
+        "type": "Added",
+        "text": "A CRM Manager sets how many days without activity make a potential stale in CRM Settings. The default is 14."
+      },
+      {
+        "type": "Changed",
+        "text": "The CRM reminder email switch moved to Admin, App Settings, CRM tab. It is a global Admin decision and stays off until turned on."
+      },
+      {
+        "type": "Added",
+        "text": "CRM owners can get a daily email listing their potentials whose next action is due today or overdue. Each potential links back to the CRM."
+      },
+      {
+        "type": "Added",
+        "text": "A CRM pipeline board shows one column per stage with each potential as a card. Drag a card to another stage to move it. The probability follows the new stage."
+      },
+      {
+        "type": "Added",
+        "text": "Dropping a card on a Closed Lost stage asks for the lost reason first."
+      },
+      {
+        "type": "Added",
+        "text": "Each board column shows how many potentials it holds, their forecast revenue and the weighted amount."
+      },
+      {
+        "type": "Added",
+        "text": "A CRM potential has an Activity tab that lists its stage moves, status updates, discussion posts and attachments, newest first."
+      },
+      {
+        "type": "Added",
+        "text": "The CRM dashboard shows open pipeline, weighted forecast, win rate, average days to close, and counts of overdue and stale potentials."
+      },
+      {
+        "type": "Added",
+        "text": "The CRM dashboard shows open forecast revenue by expected close month."
+      },
+      {
+        "type": "Added",
+        "text": "A CRM potential moved to a Closed Lost stage needs a lost reason. A CRM manager edits the reasons in CRM settings."
+      },
+      {
+        "type": "Added",
+        "text": "Each CRM potential can have a source, such as Referral or Trade show. A CRM manager edits the list of sources in CRM settings."
+      },
+      {
+        "type": "Added",
+        "text": "Each CRM potential has a Next action and a due date. A past-due next action shows in red as overdue on the CRM list."
+      },
+      {
+        "type": "Added",
+        "text": "The CRM list shows who owns each potential and has a My potentials switch. A CRM manager can change the owner on the potential."
+      },
+      {
+        "type": "Added",
+        "text": "CRM potentials with no activity for 14 days show a Stale tag. Turn on Stale only to list just those."
+      },
+      {
+        "type": "Added",
+        "text": "You can attach files while creating a CRM potential. They upload when you save."
+      },
+      {
+        "type": "Fixed",
+        "text": "A new CRM potential always starts at the first stage. Stage buttons unlock after the first save."
+      },
+      {
+        "type": "Added",
         "text": "CRM managers choose who gets an email when a discussion is posted. Open CRM → Settings → Discussion emails and check the users. Until someone is checked, no discussion emails go out."
       },
       {

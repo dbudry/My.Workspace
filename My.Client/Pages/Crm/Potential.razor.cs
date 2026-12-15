@@ -645,6 +645,12 @@ public partial class Potential
     private void ApplyDetail(PotentialDetailDto detail)
     {
         savedStageId = detail.CrmStageId;
+        createdAt = detail.CreatedAt;
+        stageChanges = detail.StageChanges;
+        source = detail.Source;
+        lostReason = detail.LostReason;
+        ownerUserId = detail.OwnerUserId;
+        ownerName = detail.OwnerName;
         actualClose = detail.ActualCloseDate;
         savedContactId = detail.ContactId;
         additionalContactIds = detail.AdditionalContacts.Select(contact => contact.ContactId).ToList();
