@@ -299,6 +299,8 @@ public partial class CrmFunctions
 
         var now = DateTimeOffset.UtcNow;
         var defaultStaleDays = await StaleDaysAsync();
+        // Same activity rule as the list: an edit, status, discussion post or attachment.
+        var latestActivity = await LatestActivityAsync(rawRows.Select(row => row.PotentialId).ToList());
         return rawRows.Select(row => new CrmReportRowDto
         {
             PotentialId = row.PotentialId,
@@ -314,7 +316,7 @@ public partial class CrmFunctions
             Status = row.Status,
             Overdue = !string.IsNullOrWhiteSpace(row.NextAction) && CrmNextActionRules.IsOverdue(row.NextActionDue, row.StageOutcome, today),
             Stale = CrmStaleRules.IsStale(
-                row.UpdatedAt,
+                CrmStaleRules.LastActivity(row.UpdatedAt, latestActivity.TryGetValue(row.PotentialId, out var activityAt) ? activityAt : null),
                 row.StageOutcome,
                 now,
                 CrmStaleRules.EffectiveStaleDays(row.StageStaleDaysOverride, defaultStaleDays))

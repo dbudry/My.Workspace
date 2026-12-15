@@ -20,7 +20,7 @@ namespace My.Client.Pages.Tyme;
 /// read the file, load projects/submissions/existing entries for the checks, then POST each
 /// accepted row to the normal create endpoint, so every server rule still applies.
 /// </summary>
-public partial class ImportWorkingHours
+public partial class ImportWorkingHours : IDisposable
 {
     private const long MaxFileBytes = 5 * 1024 * 1024;
 
@@ -283,7 +283,8 @@ public partial class ImportWorkingHours
                 continue;
             }
 
-            var key = DuplicateKey(startUtc, row.Duration);
+            // An over-limit row is saved capped, so match (and later detect) it by the capped duration.
+            var key = DuplicateKey(startUtc, EffectiveDuration(row, capOverLimit: true));
             if (existingKeys.Contains(key))
             {
                 planned.Status = RowStatus.AlreadyInTyme;
@@ -406,7 +407,7 @@ public partial class ImportWorkingHours
                 {
                     var body = (await response.Content.ReadAsStringAsync()).Trim();
                     failedRows.Add(new FailedRow(row.RowNumber, row.Name,
-                        string.IsNullOrEmpty(body) ? $"HTTP {(int)response.StatusCode}" : body));
+                        ApiErrorBodyRules.Format(body, $"HTTP {(int)response.StatusCode}")));
                 }
             }
             catch (Exception ex)
@@ -427,6 +428,9 @@ public partial class ImportWorkingHours
     }
 
     private void CancelImport() => importCts?.Cancel();
+
+    /// <summary>Leaving the page stops an import that is still running.</summary>
+    public void Dispose() => importCts?.Cancel();
 
     private static Color StatusColor(RowStatus status) => status switch
     {

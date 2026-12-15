@@ -613,30 +613,45 @@ public partial class CrmFunctions
         if (ids.Count == 0)
             return;
 
-        var statusTimes = await db.PotentialStatuses.AsNoTracking()
-            .Where(status => ids.Contains(status.PotentialId))
-            .GroupBy(status => status.PotentialId)
-            .Select(group => new { Id = group.Key, At = group.Max(status => status.CreatedAt) })
-            .ToDictionaryAsync(row => row.Id, row => row.At);
-        var noteTimes = await db.CrmDiscussions.AsNoTracking()
-            .Where(note => ids.Contains(note.PotentialId))
-            .GroupBy(note => note.PotentialId)
-            .Select(group => new { Id = group.Key, At = group.Max(note => note.CreatedAt) })
-            .ToDictionaryAsync(row => row.Id, row => row.At);
-        var fileTimes = await db.CrmAttachments.AsNoTracking()
-            .Where(file => ids.Contains(file.PotentialId))
-            .GroupBy(file => file.PotentialId)
-            .Select(group => new { Id = group.Key, At = group.Max(file => file.UploadedAt) })
-            .ToDictionaryAsync(row => row.Id, row => row.At);
-
+        var latest = await LatestActivityAsync(ids);
         foreach (var item in items)
         {
             item.LastActivityAt = CrmStaleRules.LastActivity(
                 item.LastActivityAt,
-                statusTimes.TryGetValue(item.PotentialId, out var statusAt) ? statusAt : null,
-                noteTimes.TryGetValue(item.PotentialId, out var noteAt) ? noteAt : null,
-                fileTimes.TryGetValue(item.PotentialId, out var fileAt) ? fileAt : null);
+                latest.TryGetValue(item.PotentialId, out var at) ? at : null);
         }
+    }
+
+    /// <summary>The newest status, discussion post or attachment time for each of the given potentials (none = absent).</summary>
+    private async Task<Dictionary<string, DateTimeOffset>> LatestActivityAsync(List<string> allIds)
+    {
+        var latest = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        // Chunked: a report export can ask for thousands of ids, and each id is its own SQL parameter.
+        foreach (var chunk in allIds.Chunk(1000))
+        {
+            var ids = chunk.ToList();
+            var statusTimes = await db.PotentialStatuses.AsNoTracking()
+                .Where(status => ids.Contains(status.PotentialId))
+                .GroupBy(status => status.PotentialId)
+                .Select(group => new { Id = group.Key, At = group.Max(status => status.CreatedAt) })
+                .ToListAsync();
+            var noteTimes = await db.CrmDiscussions.AsNoTracking()
+                .Where(note => ids.Contains(note.PotentialId))
+                .GroupBy(note => note.PotentialId)
+                .Select(group => new { Id = group.Key, At = group.Max(note => note.CreatedAt) })
+                .ToListAsync();
+            var fileTimes = await db.CrmAttachments.AsNoTracking()
+                .Where(file => ids.Contains(file.PotentialId))
+                .GroupBy(file => file.PotentialId)
+                .Select(group => new { Id = group.Key, At = group.Max(file => file.UploadedAt) })
+                .ToListAsync();
+
+            foreach (var row in statusTimes.Concat(noteTimes).Concat(fileTimes))
+                if (!latest.TryGetValue(row.Id, out var current) || row.At > current)
+                    latest[row.Id] = row.At;
+        }
+
+        return latest;
     }
 
     /// <summary>The two non-per-item layers of the effective follow default for one user.</summary>

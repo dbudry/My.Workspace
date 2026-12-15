@@ -233,7 +233,7 @@ public partial class Pipeline
         if (ids is { Count: 0 })
             return ids; // every box unchecked: keep "none"
         var known = ids?.Where(id => options.Any(option => option.Key == id)).ToList();
-        return known is { Count: > 0 } ? known : null;
+        return known; // all pruned away stays an empty pick (none), never null (all)
     }
 
     private static bool SameIds(List<string>? left, List<string>? right) =>

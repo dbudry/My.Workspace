@@ -69,7 +69,7 @@ public partial class CrmFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmlostreasons")] HttpRequestData req)
     {
         var principal = new ClaimsPrincipal(req.Identities);
-        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        if (AuthGates.RequireCrmRead(principal, out _) is { } denied) return denied;
         return new OkObjectResult(await LostReasonsAsync());
     }
 
@@ -88,7 +88,7 @@ public partial class CrmFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmsources")] HttpRequestData req)
     {
         var principal = new ClaimsPrincipal(req.Identities);
-        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        if (AuthGates.RequireCrmRead(principal, out _) is { } denied) return denied;
         return new OkObjectResult(await SourcesAsync());
     }
 
@@ -137,7 +137,7 @@ public partial class CrmFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmstaledays")] HttpRequestData req)
     {
         var principal = new ClaimsPrincipal(req.Identities);
-        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        if (AuthGates.RequireCrmRead(principal, out _) is { } denied) return denied;
         return new OkObjectResult(new CrmStaleSettingsDto { Days = await StaleDaysAsync() });
     }
 

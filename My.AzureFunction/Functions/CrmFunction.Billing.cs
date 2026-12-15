@@ -93,19 +93,21 @@ public partial class CrmFunctions
             return new OkObjectResult(await LoadBillingAsync(id));
 
         var fileIds = profile.Documents.Select(d => d.DriveFileId).Where(fileId => !string.IsNullOrEmpty(fileId)).ToList();
+        string? driveToken = null;
         if (fileIds.Count > 0)
         {
             var access = await TryGetCrmDriveAsync();
             if (access.Error != null) return access.Error;
-            foreach (var fileId in fileIds)
-            {
-                var deleted = await TryDeleteDriveFileAsync(access.Token!, fileId);
-                if (deleted != null) return deleted;
-            }
+            driveToken = access.Token;
         }
 
+        // Rows first, then the files: a Drive failure can only leave an unreferenced file behind,
+        // never a record that still counts as a document whose file is gone.
         db.BillingProfiles.Remove(profile);
         await db.SaveChangesAsync();
+        if (driveToken != null)
+            foreach (var fileId in fileIds)
+                _ = await TryDeleteDriveFileAsync(driveToken, fileId);
         return new OkObjectResult(await LoadBillingAsync(id));
     }
 
@@ -280,16 +282,20 @@ public partial class CrmFunctions
         if (lockProblem != null)
             return new ObjectResult(lockProblem) { StatusCode = 409 };
 
+        string? driveToken = null;
         if (!string.IsNullOrEmpty(document.DriveFileId))
         {
             var access = await TryGetCrmDriveAsync();
             if (access.Error != null) return access.Error;
-            var deleted = await TryDeleteDriveFileAsync(access.Token!, document.DriveFileId);
-            if (deleted != null) return deleted;
+            driveToken = access.Token;
         }
 
+        // Row first, then the file: a Drive failure can only leave an unreferenced file behind.
+        var driveFileId = document.DriveFileId;
         db.BillingDocuments.Remove(document);
         await db.SaveChangesAsync();
+        if (driveToken != null)
+            _ = await TryDeleteDriveFileAsync(driveToken, driveFileId);
         return new OkObjectResult(await LoadBillingAsync(id));
     }
 
