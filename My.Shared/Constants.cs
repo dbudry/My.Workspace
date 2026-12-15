@@ -456,8 +456,11 @@ namespace My.Shared.Constants
             public const string CrmReminderEmailsEnabled = "CrmReminderEmailsEnabled";
             /// <summary>Days without activity before an open CRM potential is stale. CRM Manager setting. Default 14.</summary>
             public const string CrmStaleDays = "CrmStaleDays";
-            public const string CrmDiscussionNotifyUserIds = "CrmDiscussionNotifyUserIds";
+            /// <summary>Whether Expected Revenue keeps itself in sync with Amount x Probability. CRM Manager setting. Default on.</summary>
+            public const string CrmAutoCalculateExpectedRevenue = "CrmAutoCalculateExpectedRevenue";
             public const string CrmDriveParentFolderId = "CrmDriveParentFolderId";
+            /// <summary>Are CRM users following potentials by default. Global Admin setting (App Settings, CRM). Default off.</summary>
+            public const string CrmFollowSystemDefault = "CrmFollowSystemDefault";
 
             /// <summary>Workspace display name shown in the UI (setup wizard / branding).</summary>
             public const string AppDisplayName = "App:DisplayName";
@@ -701,9 +704,15 @@ namespace My.Shared.Constants
 
                 public const string RelationshipTypes = "crmrelationshiptypes";
 
-                public const string NotifyUsers = "crmnotifyusers";
+                public const string Users = "crmusers";
+
+                public const string Following = "crmfollowing";
+
+                public const string FollowSettings = "crmfollowsettings";
 
                 public const string StaleDays = "crmstaledays";
+
+                public const string AutoCalculate = "crmautocalculate";
 
                 public const string LostReasons = "crmlostreasons";
 
@@ -712,6 +721,9 @@ namespace My.Shared.Constants
                 public const string Dashboard = "crmdashboard";
 
                 public const string Report = "crmreport";
+
+                /// <summary>GET: the Report grid as a colored file. ?format=xlsx|pdf, same filters as <see cref="Report"/>.</summary>
+                public const string ReportExport = "crmreportexport";
 
                 public const string Contacts = "crmcontacts";
 

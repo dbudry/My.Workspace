@@ -26,6 +26,10 @@ public static class CrmStaleRules
     public static DateTimeOffset Cutoff(DateTimeOffset now, int staleDays = DefaultDays) =>
         now.AddDays(-staleDays);
 
+    /// <summary>A stage's own override, or the module default when it has none.</summary>
+    public static int EffectiveStaleDays(int? stageOverride, int moduleDefaultDays) =>
+        stageOverride ?? moduleDefaultDays;
+
     public static bool IsStale(
         DateTimeOffset? lastActivity,
         string? stageOutcome,

@@ -24,6 +24,14 @@ public class CrmRulesTests
         Assert.False(CrmStageRules.TryCanonicalOutcome(input, out _));
     }
 
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    public void Outcome_change_is_blocked_only_when_changed_and_in_use(bool outcomeChanged, bool potentialsInStage, bool blocked) =>
+        Assert.Equal(blocked, CrmStageRules.OutcomeChangeBlocked(outcomeChanged, potentialsInStage));
+
     [Fact]
     public void Expected_revenue_rounds_half_away_from_zero()
     {

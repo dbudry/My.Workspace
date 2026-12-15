@@ -7,6 +7,7 @@ public sealed record CrmMetricPotential(
     string Outcome,
     decimal Amount,
     int Probability,
+    decimal ExpectedRevenue,
     DateTime? ExpectedClose,
     DateTime? ActualClose,
     DateTimeOffset CreatedAt,
@@ -86,7 +87,7 @@ public static class CrmMetricsRules
                 label,
                 rows.Count,
                 rows.Sum(row => row.Amount),
-                Math.Round(rows.Sum(row => row.Amount * row.Probability) / 100m, 2, MidpointRounding.AwayFromZero));
+                rows.Sum(row => row.ExpectedRevenue));
         }
 
         var buckets = new List<CrmForecastBucket>();

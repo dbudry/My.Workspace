@@ -2,7 +2,7 @@
 @using My.Shared.Rules
 
 @* Sort, group and filter choices shared by the CRM list and board.
-   Stage, mine, stale and archived change what the server returns. The rest only change what shows. *@
+   Stage, mine, stale, following and archived change what the server returns. The rest only change what shows. *@
 <MudSelect T="string" Value="Prefs.OwnerId" ValueChanged="OnOwnerChanged" Label="Owner"
            Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true" Style="width:13rem;">
     <MudSelectItem T="string" Value="@CrmListViewRules.NoOwner">No owner</MudSelectItem>
@@ -41,6 +41,8 @@
            ValueChanged="OnOverdueChanged" />
 <MudSwitch T="bool" Value="Prefs.StaleOnly" Label="Stale only" Color="Color.Secondary"
            ValueChanged="OnStaleChanged" />
+<MudSwitch T="bool" Value="Prefs.FollowingOnly" Label="Following" Color="Color.Secondary"
+           ValueChanged="OnFollowingChanged" />
 @if (ShowArchived)
 {
     <MudSwitch T="bool" Value="Prefs.IncludeArchived" Label="View Archived" Color="Color.Secondary"
@@ -99,6 +101,12 @@
     private Task OnStaleChanged(bool value)
     {
         Prefs.StaleOnly = value;
+        return OnServerChanged.InvokeAsync();
+    }
+
+    private Task OnFollowingChanged(bool value)
+    {
+        Prefs.FollowingOnly = value;
         return OnServerChanged.InvokeAsync();
     }
 

@@ -1,0 +1,41 @@
+@* A fixed 5-color picker for a CRM stage. Not a full color wheel (ColorPickerField.razor) —
+   a CRM Manager only ever picks Red/Orange/Yellow/Blue/Green, and the same color may be
+   reused on more than one stage. *@
+@using My.Shared.Rules
+
+<div class="d-flex gap-1 align-center">
+    @foreach (var color in CrmStageColorRules.Palette)
+    {
+        var selected = string.Equals(ColorHex, color.Hex, StringComparison.OrdinalIgnoreCase);
+        <MudTooltip Text="@color.Name">
+            <div class="stage-color-swatch @(selected ? "stage-color-swatch-selected" : "")"
+                 style="--swatch-color:@color.Hex;"
+                 role="button" tabindex="0"
+                 @onclick="@(() => ChooseAsync(color.Hex))">
+                @if (selected)
+                {
+                    <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" Style="color:#fff;" />
+                }
+            </div>
+        </MudTooltip>
+    }
+    @if (!string.IsNullOrEmpty(ColorHex))
+    {
+        <MudTooltip Text="Clear color">
+            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@(() => ChooseAsync(null))" Disabled="@Disabled" />
+        </MudTooltip>
+    }
+</div>
+
+@code {
+    [Parameter] public string? ColorHex { get; set; }
+    [Parameter] public EventCallback<string?> ColorHexChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private async Task ChooseAsync(string? hex)
+    {
+        if (Disabled) return;
+        ColorHex = hex;
+        await ColorHexChanged.InvokeAsync(hex);
+    }
+}

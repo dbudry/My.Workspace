@@ -43,7 +43,7 @@
     [Parameter] public int Count { get; set; }
     [Parameter] public List<CrmStageDto> Stages { get; set; } = new();
     [Parameter] public List<string> LostReasons { get; set; } = new();
-    [Parameter] public List<CrmNotifyUserDto> Owners { get; set; } = new();
+    [Parameter] public List<CrmUserDto> Owners { get; set; } = new();
     /// <summary>Only a CRM Manager can change owners.</summary>
     [Parameter] public bool CanChangeOwner { get; set; }
 

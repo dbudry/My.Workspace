@@ -41,6 +41,7 @@ public class CrmCsvRulesTests
                 StageOutcome = CrmStageRules.Open,
                 Probability = 50,
                 Amount = 1234.5m,
+                ExpectedRevenue = 617.25m,
                 NextAction = "Call",
                 NextActionDue = new DateTime(2026, 11, 1),
                 ExpectedCloseDate = new DateTime(2026, 12, 15),
@@ -48,11 +49,11 @@ public class CrmCsvRulesTests
             }
         };
 
-        var lines = CrmCsvRules.Build(items, Today, Now, 14).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        var lines = CrmCsvRules.Build(items, Today, Now, _ => 14).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(2, lines.Length);
-        Assert.StartsWith("Potential,Account,Contact,Owner,Stage,Probability %,Amount,", lines[0]);
-        Assert.Contains("\"Sample, Inc renewal\",Sample Org,,,Proposal,50,1234.50,2026-12-15,Call,2026-11-01,Yes,Yes", lines[1]);
+        Assert.StartsWith("Potential,Account,Contact,Owner,Stage,Probability %,Amount,Expected Revenue,", lines[0]);
+        Assert.Contains("\"Sample, Inc renewal\",Sample Org,,,Proposal,50,1234.50,617.25,2026-12-15,Call,2026-11-01,Yes,Yes", lines[1]);
     }
 
     [Fact]
@@ -62,11 +63,47 @@ public class CrmCsvRulesTests
     [Fact]
     public void Every_row_has_as_many_cells_as_the_header()
     {
-        var csv = CrmCsvRules.Build([new PotentialListItemDto { Name = "x" }], Today, Now, 14);
+        var csv = CrmCsvRules.Build([new PotentialListItemDto { Name = "x" }], Today, Now, _ => 14);
         var lines = csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(CrmCsvRules.Headers.Count, lines[0].Split(',').Length);
         Assert.Equal(CrmCsvRules.Headers.Count, lines[1].Split(',').Length);
+    }
+
+    [Fact]
+    public void ReportCells_matches_ReportHeaders_in_count_and_order()
+    {
+        var item = new CrmReportRowDto
+        {
+            PotentialId = "1",
+            AccountName = "Sample Co",
+            PotentialName = "[Demo] Energy audit",
+            StageName = "Closed Lost",
+            Status = "Lost to incumbent",
+            Overdue = true,
+            Stale = false
+        };
+
+        var cells = CrmCsvRules.ReportCells(item);
+
+        Assert.Equal(CrmCsvRules.ReportHeaders.Count, cells.Length);
+        Assert.Equal("Sample Co", cells[0]);
+        Assert.Equal("[Demo] Energy audit", cells[1]);
+        Assert.Equal("Closed Lost", cells[3]);
+        Assert.Equal("Yes", cells[9]);
+        Assert.Equal("No", cells[10]);
+    }
+
+    /// <summary>The server's Excel/PDF report export reuses these same cells — see <c>CrmReportExportServiceTests</c>.</summary>
+    [Fact]
+    public void BuildReport_uses_ReportCells_for_every_row()
+    {
+        var items = new[] { new CrmReportRowDto { PotentialId = "1", AccountName = "Sample Co", PotentialName = "Energy audit" } };
+
+        var lines = CrmCsvRules.BuildReport(items).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal(string.Join(",", CrmCsvRules.ReportHeaders), lines[0]);
+        Assert.Equal(string.Join(",", CrmCsvRules.ReportCells(items[0])), lines[1]);
     }
 }
 

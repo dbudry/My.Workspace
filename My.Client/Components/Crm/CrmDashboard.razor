@@ -44,8 +44,8 @@ else
     <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap" Class="mb-3">
         @foreach (var stage in dashboard.Stages)
         {
-            <MudPaper Outlined="true" Class="pa-3" Style="min-width: 9rem;">
-                <MudText Typo="Typo.subtitle2" Color="@StageColor(stage.Outcome)">@stage.Name</MudText>
+            <MudPaper Outlined="true" Class="pa-3" Style="@($"min-width: 9rem; border-top:3px solid {CrmStageColorRules.Resolve(stage.ColorHex)};")">
+                <MudText Typo="Typo.subtitle2">@stage.Name</MudText>
                 <MudText Typo="Typo.h5">@stage.Count</MudText>
                 <MudText Typo="Typo.caption">@stage.ForecastRevenue.ToString("C")</MudText>
                 <MudText Typo="Typo.caption">@stage.ExpectedRevenue.ToString("C")</MudText>
@@ -94,11 +94,4 @@ else
         var max = dashboard?.ForecastByMonth.Max(row => row.ForecastRevenue) ?? 0m;
         return max <= 0m ? 0 : (double)(month.ForecastRevenue / max * 100m);
     }
-
-    private static Color StageColor(string outcome) => outcome switch
-    {
-        CrmStageRules.ClosedWon => Color.Success,
-        CrmStageRules.ClosedLost => Color.Error,
-        _ => Color.Info
-    };
 }

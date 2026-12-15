@@ -21,6 +21,21 @@
             <Authorized>
                 <MudNavLink Href="" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard">Dashboard</MudNavLink>
 
+                @if (hasCrmReader)
+                {
+                    <MudNavGroup Title="CRM" Icon="@Icons.Material.Filled.Handshake" Class="nav-top-level"
+                                 Expanded="@navAccordion.IsBuiltInExpanded(SidebarNavAccordionState.BuiltInCrmKey)"
+                                 ExpandedChanged="@(e => OnNavGroupExpanded(SidebarNavAccordionState.BuiltInCrmKey, e))">
+                        <MudNavLink Href="crm/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.DynamicFeed">Board</MudNavLink>
+                        <MudNavLink Href="crm" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.List">List</MudNavLink>
+                        <MudNavLink Href="crm/report" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Reporting</MudNavLink>
+                        @if (hasCrmManager)
+                        {
+                            <MudNavLink Href="crm/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Settings</MudNavLink>
+                        }
+                    </MudNavGroup>
+                }
+
                 @if (hasExpensesReader)
                 {
                     @if (hasExpensesManager)
@@ -133,21 +148,6 @@
                 @if (hasOrganizationsReader)
                 {
                     <MudNavLink Href="organizations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Business" Class="nav-top-level">Organizations</MudNavLink>
-                }
-
-                @if (hasCrmReader)
-                {
-                    <MudNavGroup Title="CRM" Icon="@Icons.Material.Filled.Handshake" Class="nav-top-level"
-                                 Expanded="@navAccordion.IsBuiltInExpanded(SidebarNavAccordionState.BuiltInCrmKey)"
-                                 ExpandedChanged="@(e => OnNavGroupExpanded(SidebarNavAccordionState.BuiltInCrmKey, e))">
-                        <MudNavLink Href="crm" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Handshake">CRM</MudNavLink>
-                        <MudNavLink Href="crm/board" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ViewKanban">Board</MudNavLink>
-                        <MudNavLink Href="crm/report" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Reporting</MudNavLink>
-                        @if (hasCrmManager)
-                        {
-                            <MudNavLink Href="crm/settings" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Settings</MudNavLink>
-                        }
-                    </MudNavGroup>
                 }
 
                 @if (isAnyAdmin)

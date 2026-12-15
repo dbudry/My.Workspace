@@ -30,7 +30,9 @@ public partial class CrmFunctions
                 Name = stage.Name,
                 DefaultProbability = stage.DefaultProbability,
                 Outcome = stage.Outcome,
-                SortOrder = stage.SortOrder
+                SortOrder = stage.SortOrder,
+                StaleDaysOverride = stage.StaleDaysOverride,
+                ColorHex = stage.ColorHex
             })
             .ToListAsync();
         return new OkObjectResult(stages);
@@ -58,7 +60,9 @@ public partial class CrmFunctions
             Name = dto.Name.Trim(),
             DefaultProbability = dto.DefaultProbability,
             Outcome = outcome,
-            SortOrder = maxOrder + 1
+            SortOrder = maxOrder + 1,
+            StaleDaysOverride = dto.StaleDaysOverride,
+            ColorHex = dto.ColorHex
         };
         db.CrmStages.Add(stage);
         await db.SaveChangesAsync();
@@ -84,8 +88,9 @@ public partial class CrmFunctions
         if (await StageNameTakenAsync(dto.Name, stage.CrmStageId))
             return new BadRequestObjectResult($"A stage named \"{dto.Name.Trim()}\" already exists.");
 
-        if (!string.Equals(stage.Outcome, outcome, StringComparison.Ordinal)
-            && await db.Potentials.AnyAsync(row => row.CrmStageId == stage.CrmStageId))
+        var outcomeChanged = !string.Equals(stage.Outcome, outcome, StringComparison.Ordinal);
+        var potentialsInStage = outcomeChanged && await db.Potentials.AnyAsync(CrmPotentialQueries.InStage(stage.CrmStageId));
+        if (CrmStageRules.OutcomeChangeBlocked(outcomeChanged, potentialsInStage))
         {
             return new ObjectResult("Cannot change the outcome of a stage that potentials are in. Move them to another stage first.")
             {
@@ -96,6 +101,8 @@ public partial class CrmFunctions
         stage.Name = dto.Name.Trim();
         stage.DefaultProbability = dto.DefaultProbability;
         stage.Outcome = outcome;
+        stage.StaleDaysOverride = dto.StaleDaysOverride;
+        stage.ColorHex = dto.ColorHex;
         await db.SaveChangesAsync();
         return new OkObjectResult(ToStageDto(stage));
     }
@@ -182,6 +189,8 @@ public partial class CrmFunctions
         Name = stage.Name,
         DefaultProbability = stage.DefaultProbability,
         Outcome = stage.Outcome,
-        SortOrder = stage.SortOrder
+        SortOrder = stage.SortOrder,
+        StaleDaysOverride = stage.StaleDaysOverride,
+        ColorHex = stage.ColorHex
     };
 }

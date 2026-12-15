@@ -18,8 +18,8 @@ public partial class Settings
     private bool busy;
     private List<CrmStageDto> stages = new();
     private List<CrmRelationshipTypeDto> relationshipTypes = new();
-    private List<CrmNotifyUserDto> notifyUsers = new();
     private int staleDays = CrmStaleRules.DefaultDays;
+    private bool autoCalculateExpectedRevenue = true;
     private string newStageName = "";
     private int newStagePercent;
     private string newStageOutcome = CrmStageRules.Open;
@@ -36,8 +36,33 @@ public partial class Settings
     {
         stages = await Crm.StagesAsync() ?? new();
         relationshipTypes = await Crm.RelationshipTypesAsync() ?? new();
-        notifyUsers = await Crm.NotifyUsersAsync() ?? new();
         staleDays = await Crm.StaleDaysAsync();
+        autoCalculateExpectedRevenue = await Crm.AutoCalculateExpectedRevenueAsync();
+    }
+
+    private async Task SaveAutoCalculateAsync()
+    {
+        busy = true;
+        try
+        {
+            var response = await Crm.SaveAutoCalculateExpectedRevenueAsync(autoCalculateExpectedRevenue);
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await ReadMessage(response, "Couldn't save the auto-calculate setting."), Severity.Error);
+                autoCalculateExpectedRevenue = await Crm.AutoCalculateExpectedRevenueAsync();
+                return;
+            }
+
+            Snackbar.Add("Auto-calculate setting saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.AddApiError(ex, "Couldn't save the auto-calculate setting.");
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
     private async Task SaveStaleDaysAsync()
@@ -71,32 +96,6 @@ public partial class Settings
         }
     }
 
-    private async Task SaveNotifyUsersAsync()
-    {
-        busy = true;
-        try
-        {
-            var response = await Crm.SaveNotifyUsersAsync(notifyUsers.Where(user => user.Selected).Select(user => user.UserId));
-            if (!response.IsSuccessStatusCode)
-            {
-                Snackbar.Add(await ReadMessage(response, "Couldn't save discussion email recipients."), Severity.Error);
-                notifyUsers = await Crm.NotifyUsersAsync() ?? notifyUsers;
-                return;
-            }
-
-            notifyUsers = await response.Content.ReadFromJsonAsync<List<CrmNotifyUserDto>>() ?? notifyUsers;
-            Snackbar.Add("Discussion email recipients saved.", Severity.Success);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.AddApiError(ex, "Couldn't save discussion email recipients.");
-        }
-        finally
-        {
-            busy = false;
-        }
-    }
-
     private static bool IsDecisionMaker(CrmRelationshipTypeDto type) =>
         string.Equals(type.Name?.Trim(), CrmRelationshipTypeRules.DecisionMaker, StringComparison.OrdinalIgnoreCase);
 
@@ -110,7 +109,9 @@ public partial class Settings
                 CrmStageId = stage.CrmStageId,
                 Name = stage.Name,
                 DefaultProbability = stage.DefaultProbability,
-                Outcome = stage.Outcome
+                Outcome = stage.Outcome,
+                StaleDaysOverride = stage.StaleDaysOverride,
+                ColorHex = stage.ColorHex
             });
             if (!response.IsSuccessStatusCode)
             {

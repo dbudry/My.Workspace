@@ -13,7 +13,7 @@ public class CrmActivityRulesTests
     {
         var items = CrmActivityRules.Build(
             T0,
-            "Derek",
+            "Devon",
             [new PotentialStageChangeDto { FromStageName = "Lead", ToStageName = "Qualified", ChangedAt = T0.AddDays(1), ChangedByName = "Casey" }],
             [new PotentialStatusDto { StageName = "Qualified", Body = "Call went well", CreatedAt = T0.AddDays(2), CreatedByName = "Casey" }],
             [new CrmDiscussionDto { StageName = "Qualified", Message = "Send quote", CreatedAt = T0.AddDays(3), AuthorName = "Jordan" }],
@@ -57,13 +57,14 @@ public class CrmMetricsRulesTests
         string outcome = CrmStageRules.Open,
         decimal amount = 1000m,
         int probability = 50,
+        decimal? expectedRevenue = null,
         DateTime? expectedClose = null,
         DateTime? actualClose = null,
         DateTimeOffset? createdAt = null,
         DateTime? nextActionDue = null,
         bool hasNextAction = false) =>
-        new(outcome, amount, probability, expectedClose, actualClose, createdAt ?? Now.AddDays(-30),
-            nextActionDue, hasNextAction);
+        new(outcome, amount, probability, expectedRevenue ?? CrmStageRules.ExpectedRevenue(amount, probability),
+            expectedClose, actualClose, createdAt ?? Now.AddDays(-30), nextActionDue, hasNextAction);
 
     [Fact]
     public void Win_rate_is_won_over_closed()

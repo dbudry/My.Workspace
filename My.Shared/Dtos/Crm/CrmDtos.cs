@@ -11,6 +11,10 @@ public class CrmStageDto
     public int DefaultProbability { get; set; }
     public string Outcome { get; set; } = "";
     public int SortOrder { get; set; }
+    /// <summary>Null uses the module's default "Stale potentials" days.</summary>
+    public int? StaleDaysOverride { get; set; }
+    /// <summary>One of <see cref="CrmStageColorRules.Palette"/>'s hex values, or null for no color.</summary>
+    public string? ColorHex { get; set; }
 }
 
 public class CreateCrmStageDto
@@ -18,6 +22,8 @@ public class CreateCrmStageDto
     public string Name { get; set; } = "";
     public int DefaultProbability { get; set; }
     public string Outcome { get; set; } = "";
+    public int? StaleDaysOverride { get; set; }
+    public string? ColorHex { get; set; }
 }
 
 public class UpdateCrmStageDto : CreateCrmStageDto
@@ -47,12 +53,12 @@ public class SaveCrmPickListDto
     public List<string> Items { get; set; } = new();
 }
 
-public class CrmNotifyUserDto
+/// <summary>An active, unarchived user with a CRM role (any of User/Editor/Manager/Analyst).</summary>
+public class CrmUserDto
 {
     public string UserId { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Email { get; set; }
-    public bool Selected { get; set; }
 }
 
 /// <summary>Days without activity before an open potential is stale.</summary>
@@ -61,9 +67,16 @@ public class CrmStaleSettingsDto
     public int Days { get; set; } = CrmStaleRules.DefaultDays;
 }
 
-public class SaveCrmNotifyUsersDto
+/// <summary>Whether Expected Revenue keeps itself in sync with Amount x Probability.</summary>
+public class CrmAutoCalculateSettingsDto
 {
-    public List<string> UserIds { get; set; } = new();
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Follow/subscribe settings any CRM-scoped user may read, to render their own preferences.</summary>
+public class CrmFollowSettingsDto
+{
+    public bool SystemDefault { get; set; }
 }
 
 public class PotentialListItemDto
@@ -79,6 +92,9 @@ public class PotentialListItemDto
     public string StageOutcome { get; set; } = "";
     public int Probability { get; set; }
     public decimal? Amount { get; set; }
+    public decimal? ExpectedRevenue { get; set; }
+    /// <summary>True once a person has typed directly into Expected Revenue; it then stops auto-calculating.</summary>
+    public bool ExpectedRevenueIsManual { get; set; }
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? ExpectedCloseDate { get; set; }
     public string? NextAction { get; set; }
@@ -91,6 +107,13 @@ public class PotentialListItemDto
     /// <summary>Newest of the last edit, status, discussion post or attachment.</summary>
     public DateTimeOffset? LastActivityAt { get; set; }
     public bool IsArchived { get; set; }
+    /// <summary>Whether the requesting user follows this potential (effective, not just an explicit override).</summary>
+    public bool IsFollowing { get; set; }
+}
+
+public class SetCrmFollowDto
+{
+    public bool IsFollowing { get; set; }
 }
 
 public class PotentialDetailDto : PotentialListItemDto
@@ -108,6 +131,8 @@ public class PotentialDetailDto : PotentialListItemDto
     public List<PotentialStatusDto> Statuses { get; set; } = new();
     public List<CrmDiscussionDto> Discussions { get; set; } = new();
     public List<CrmAttachmentDto> Attachments { get; set; } = new();
+    /// <summary>Set when this save notified the owner/followers/new owner but one of those sends failed.</summary>
+    public string? EmailWarning { get; set; }
 }
 
 public class CreatePotentialDto
@@ -117,6 +142,8 @@ public class CreatePotentialDto
     public string CrmStageId { get; set; } = "";
     public int Probability { get; set; }
     public decimal? Amount { get; set; }
+    public decimal? ExpectedRevenue { get; set; }
+    public bool ExpectedRevenueIsManual { get; set; }
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? ExpectedCloseDate { get; set; }
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
@@ -184,13 +211,28 @@ public class CrmDiscussionDto
     public string? AuthorName { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public string Message { get; set; } = "";
-    /// <summary>Set on the create response when the comment was saved and the email was not sent.</summary>
+    /// <summary>Null for a top-level comment. Set for a reply — the parent is always top-level (one level only).</summary>
+    public string? ParentCrmDiscussionId { get; set; }
+    /// <summary>Flagged by the author as needing a look.</summary>
+    public bool NeedsAttention { get; set; }
+    public List<CrmDiscussionMentionDto> Mentions { get; set; } = new();
+    /// <summary>Set on the create response when the comment was saved and an email was not sent.</summary>
     public string? EmailWarning { get; set; }
+}
+
+public class CrmDiscussionMentionDto
+{
+    public string UserId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public DateTimeOffset? ViewedAt { get; set; }
 }
 
 public class CreateCrmDiscussionDto
 {
     public string Message { get; set; } = "";
+    public string? ParentCrmDiscussionId { get; set; }
+    public bool NeedsAttention { get; set; }
+    public List<string> MentionedUserIds { get; set; } = new();
 }
 
 public class CrmAttachmentDto
@@ -267,11 +309,15 @@ public class CrmReportRowDto
     public string PotentialName { get; set; } = "";
     public string? Description { get; set; }
     public string StageName { get; set; } = "";
+    public string? StageColorHex { get; set; }
     public int Probability { get; set; }
     public decimal? Amount { get; set; }
+    public decimal? ExpectedRevenue { get; set; }
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? ClosingDate { get; set; }
     public string? Status { get; set; }
+    public bool Overdue { get; set; }
+    public bool Stale { get; set; }
 }
 
 public class CrmDashboardStageDto
@@ -280,6 +326,7 @@ public class CrmDashboardStageDto
     public string Name { get; set; } = "";
     public string Outcome { get; set; } = "";
     public int SortOrder { get; set; }
+    public string? ColorHex { get; set; }
     public int Count { get; set; }
     public decimal ForecastRevenue { get; set; }
     public decimal ExpectedRevenue { get; set; }

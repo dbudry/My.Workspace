@@ -40,6 +40,13 @@ public static class CrmStageRules
         string.Equals(outcome, ClosedWon, StringComparison.Ordinal)
         || string.Equals(outcome, ClosedLost, StringComparison.Ordinal);
 
+    /// <summary>
+    /// An outcome change is blocked while a potential sits in that stage — moving potentials out
+    /// first keeps their won/lost history from silently changing underneath them.
+    /// </summary>
+    public static bool OutcomeChangeBlocked(bool outcomeChanged, bool potentialsInStage) =>
+        outcomeChanged && potentialsInStage;
+
     public static bool TryCanonicalOutcome(string? value, out string canonical)
     {
         var match = Outcomes.FirstOrDefault(outcome =>

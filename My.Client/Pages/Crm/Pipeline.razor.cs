@@ -105,16 +105,20 @@ public partial class Pipeline
         try
         {
             var loaded = await Crm.ListAllAsync(
-                search, prefs.IncludeArchived, prefs.StageId, mineOnly: prefs.MineOnly, staleOnly: prefs.StaleOnly);
+                search, prefs.IncludeArchived, prefs.StageId, mineOnly: prefs.MineOnly, staleOnly: prefs.StaleOnly, followingOnly: prefs.FollowingOnly);
             if (version != loadVersion)
                 return;
-            if (loaded == null)
+            if (loaded.Items == null)
             {
-                Snackbar.Add("Couldn't load the potentials. Try the filter again.", Severity.Error);
+                Snackbar.Add(
+                    loaded.TooManyRows
+                        ? "Too many potentials match to load at once. Narrow the filter."
+                        : "Couldn't load the potentials. Try the filter again.",
+                    Severity.Error);
                 return;
             }
 
-            allItems = loaded;
+            allItems = loaded.Items;
             BuildChoices();
             ApplyView();
         }
@@ -166,6 +170,18 @@ public partial class Pipeline
         search = value;
         await ReloadAsync();
     }
+
+    private int StaleDaysFor(string crmStageId)
+    {
+        var stage = stages.FirstOrDefault(s => s.CrmStageId == crmStageId);
+        return CrmStaleRules.EffectiveStaleDays(stage?.StaleDaysOverride, staleDays);
+    }
+
+    private string StageColorHex(string crmStageId) =>
+        CrmStageColorRules.Resolve(stages.FirstOrDefault(s => s.CrmStageId == crmStageId)?.ColorHex);
+
+    private string StageCellStyle(string crmStageId) =>
+        $"border-left: 4px solid {StageColorHex(crmStageId)}; padding-left: 8px;";
 
     private static string AccountLine(PotentialListItemDto item)
     {
@@ -239,7 +255,7 @@ public partial class Pipeline
     private async Task BulkAsync()
     {
         var lostReasons = await Crm.PickListAsync(Constants.API.Crm.LostReasons) ?? new();
-        var owners = canManage ? await Crm.NotifyUsersAsync() ?? new() : new List<CrmNotifyUserDto>();
+        var owners = canManage ? await Crm.CrmUsersAsync() ?? new() : new List<CrmUserDto>();
         var parameters = new DialogParameters<CrmBulkDialog>
         {
             { dialog => dialog.Count, selected.Count },
@@ -280,15 +296,17 @@ public partial class Pipeline
 
     private async Task ExportAsync()
     {
-        var csv = CrmCsvRules.Build(items, DateTime.Today, DateTimeOffset.UtcNow, staleDays);
+        var csv = CrmCsvRules.Build(items, DateTime.Today, DateTimeOffset.UtcNow, StaleDaysFor);
         // A byte order mark lets Excel read the file as UTF-8.
         var bytes = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetPreamble()
             .Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
         await Js.InvokeVoidAsync("fileSave.download", Convert.ToBase64String(bytes), "text/csv", CrmCsvRules.FileName(DateTime.Today));
     }
 
+    private string PotentialReturnQuery => $"from={Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))}";
+
     private void Open(PotentialListItemDto item) =>
-        Navigation.NavigateTo($"crm/potential/{item.PotentialId}");
+        Navigation.NavigateTo($"crm/potential/{item.PotentialId}?{PotentialReturnQuery}");
 
     private void OnRowKey(KeyboardEventArgs args, PotentialListItemDto item)
     {

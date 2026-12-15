@@ -19,6 +19,7 @@ public sealed class CrmViewPrefs
     public bool OverdueOnly { get; set; }
     public bool StaleOnly { get; set; }
     public bool MineOnly { get; set; }
+    public bool FollowingOnly { get; set; }
     public bool IncludeArchived { get; set; }
 
     /// <summary>Fixes a saved value that is no longer valid (for example an old sort name).</summary>
@@ -80,7 +81,7 @@ public static class CrmListViewRules
     public static string NormalizeGroup(string? value) =>
         GroupOptions.Any(option => option.Key == value) ? value! : GroupNone;
 
-    /// <summary>Applies the owner, account and overdue choices. Stage, mine, stale and archived are server filters.</summary>
+    /// <summary>Applies the owner, account and overdue choices. Stage, mine, stale, following and archived are server filters.</summary>
     public static List<PotentialListItemDto> Filter(
         IEnumerable<PotentialListItemDto> items,
         CrmViewPrefs prefs,

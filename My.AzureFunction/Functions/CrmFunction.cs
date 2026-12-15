@@ -32,9 +32,9 @@ public partial class CrmFunctions
     private readonly IValidator<UpdateCrmStageDto> updateStageValidator;
     private readonly IValidator<ReorderCrmStagesDto> reorderStagesValidator;
     private readonly IValidator<SaveCrmRelationshipTypesDto> saveRelationshipTypesValidator;
-    private readonly IValidator<SaveCrmNotifyUsersDto> saveNotifyUsersValidator;
     private readonly IValidator<SaveCrmPickListDto> savePickListValidator;
     private readonly IValidator<CrmStaleSettingsDto> staleSettingsValidator;
+    private readonly IValidator<CrmAutoCalculateSettingsDto> autoCalculateSettingsValidator;
     private readonly IValidator<UploadCrmAttachmentDto> uploadAttachmentValidator;
     private readonly IValidator<MoveCrmAttachmentStageDto> moveAttachmentValidator;
     private readonly IValidator<MovePotentialStageDto> moveStageValidator;
@@ -42,6 +42,7 @@ public partial class CrmFunctions
     private readonly IValidator<BulkUpdatePotentialsDto> bulkUpdateValidator;
     private readonly IValidator<UpdateContactDto> updateContactValidator;
     private readonly IValidator<CreateContactDto> createContactValidator;
+    private readonly IValidator<SetCrmFollowDto> setFollowValidator;
 
     public CrmFunctions(
         ApplicationDbContext db,
@@ -56,16 +57,17 @@ public partial class CrmFunctions
         IValidator<UpdateCrmStageDto> updateStageValidator,
         IValidator<ReorderCrmStagesDto> reorderStagesValidator,
         IValidator<SaveCrmRelationshipTypesDto> saveRelationshipTypesValidator,
-        IValidator<SaveCrmNotifyUsersDto> saveNotifyUsersValidator,
         IValidator<SaveCrmPickListDto> savePickListValidator,
         IValidator<CrmStaleSettingsDto> staleSettingsValidator,
+        IValidator<CrmAutoCalculateSettingsDto> autoCalculateSettingsValidator,
         IValidator<UploadCrmAttachmentDto> uploadAttachmentValidator,
         IValidator<MoveCrmAttachmentStageDto> moveAttachmentValidator,
         IValidator<MovePotentialStageDto> moveStageValidator,
         IValidator<SetNextActionDto> setNextActionValidator,
         IValidator<BulkUpdatePotentialsDto> bulkUpdateValidator,
         IValidator<UpdateContactDto> updateContactValidator,
-        IValidator<CreateContactDto> createContactValidator)
+        IValidator<CreateContactDto> createContactValidator,
+        IValidator<SetCrmFollowDto> setFollowValidator)
     {
         this.db = db;
         this.drive = drive;
@@ -79,9 +81,9 @@ public partial class CrmFunctions
         this.updateStageValidator = updateStageValidator;
         this.reorderStagesValidator = reorderStagesValidator;
         this.saveRelationshipTypesValidator = saveRelationshipTypesValidator;
-        this.saveNotifyUsersValidator = saveNotifyUsersValidator;
         this.savePickListValidator = savePickListValidator;
         this.staleSettingsValidator = staleSettingsValidator;
+        this.autoCalculateSettingsValidator = autoCalculateSettingsValidator;
         this.uploadAttachmentValidator = uploadAttachmentValidator;
         this.moveAttachmentValidator = moveAttachmentValidator;
         this.moveStageValidator = moveStageValidator;
@@ -89,6 +91,7 @@ public partial class CrmFunctions
         this.bulkUpdateValidator = bulkUpdateValidator;
         this.updateContactValidator = updateContactValidator;
         this.createContactValidator = createContactValidator;
+        this.setFollowValidator = setFollowValidator;
     }
 
     [Function("GetCrmPotentials")]
@@ -101,6 +104,7 @@ public partial class CrmFunctions
         var query = HttpListQueryParser.ParseListQuery(req);
         var mineOnly = string.Equals(req.Query["mine"], "true", StringComparison.OrdinalIgnoreCase);
         var staleOnly = string.Equals(req.Query["stale"], "true", StringComparison.OrdinalIgnoreCase);
+        var followingOnly = string.Equals(req.Query["following"], "true", StringComparison.OrdinalIgnoreCase);
         var stageId = BlankToNull(req.Query["stage"]);
         var organizationId = BlankToNull(req.Query["organizationId"]);
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
@@ -114,9 +118,10 @@ public partial class CrmFunctions
             rows = rows.Where(p => p.OwnerUserId == userId);
         if (staleOnly)
         {
-            var cutoff = CrmStaleRules.Cutoff(DateTimeOffset.UtcNow, await StaleDaysAsync());
-            rows = rows.Where(CrmPotentialQueries.IsStale(cutoff));
+            rows = rows.Where(CrmPotentialQueries.IsStale(DateTimeOffset.UtcNow, await StaleDaysAsync()));
         }
+        if (followingOnly)
+            rows = await FollowingOnlyAsync(rows, userId);
         if (search != null)
             rows = rows.Where(p => p.Name.Contains(search));
 
@@ -132,10 +137,38 @@ public partial class CrmFunctions
             .Take(pageSize)
             .ToListAsync();
         await FillLastActivityAsync(items);
+        await FillIsFollowingAsync(items, userId);
         var ownerNames = await OwnerNamesAsync(items.Select(item => item.OwnerUserId));
         foreach (var item in items)
             item.OwnerName = item.OwnerUserId != null && ownerNames.TryGetValue(item.OwnerUserId, out var ownerName) ? ownerName : null;
         return Page(items, total, pageSize, page);
+    }
+
+    /// <summary>Capped list for the Dashboard "CRM following" widget.</summary>
+    public const int FollowingWidgetMaxRows = 10;
+
+    [Function("GetCrmFollowing")]
+    public async Task<IActionResult> GetFollowingAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmfollowing")] HttpRequestData req)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireCrmRead(principal, out var userId) is { } denied) return denied;
+
+        var rows = await FollowingOnlyAsync(db.Potentials.AsNoTracking().Where(p => !p.IsArchived), userId);
+        var items = await ProjectList(rows)
+            .OrderBy(p => p.NextActionDue == null)
+            .ThenBy(p => p.NextActionDue)
+            .ThenBy(p => p.Name)
+            .ThenBy(p => p.PotentialId)
+            .Take(FollowingWidgetMaxRows)
+            .ToListAsync();
+        var ownerNames = await OwnerNamesAsync(items.Select(item => item.OwnerUserId));
+        foreach (var item in items)
+        {
+            item.IsFollowing = true;
+            item.OwnerName = item.OwnerUserId != null && ownerNames.TryGetValue(item.OwnerUserId, out var ownerName) ? ownerName : null;
+        }
+        return new OkObjectResult(items);
     }
 
     [Function("GetCrmPotential")]
@@ -144,7 +177,7 @@ public partial class CrmFunctions
         string id)
     {
         var principal = new ClaimsPrincipal(req.Identities);
-        if (AuthGates.RequireCrmRead(principal, out _) is { } denied) return denied;
+        if (AuthGates.RequireCrmRead(principal, out var userId) is { } denied) return denied;
 
         var row = await ProjectDetail(db.Potentials.AsNoTracking().Where(p => p.PotentialId == id))
             .FirstOrDefaultAsync();
@@ -157,7 +190,44 @@ public partial class CrmFunctions
         item.Statuses = await StatusesAsync(id);
         item.Discussions = await DiscussionsAsync(id);
         item.Attachments = await AttachmentsAsync(id);
+        await FillIsFollowingAsync([item], userId);
         return new OkObjectResult(item);
+    }
+
+    [Function("SetCrmFollow")]
+    public async Task<IActionResult> SetFollowAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = "crmpotentials/{id}/follow")] HttpRequestData req,
+        string id)
+    {
+        var principal = new ClaimsPrincipal(req.Identities);
+        if (AuthGates.RequireCrmRead(principal, out var userId) is { } denied) return denied;
+
+        var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, setFollowValidator);
+        if (error != null) return error;
+
+        if (!await db.Potentials.AnyAsync(p => p.PotentialId == id))
+            return new NotFoundObjectResult("Potential not found.");
+
+        var (systemDefault, personalDefault) = await FollowDefaultsAsync(userId);
+        var defaultFollow = personalDefault ?? systemDefault;
+
+        var existing = await db.CrmFollows.FirstOrDefaultAsync(f => f.PotentialId == id && f.UserId == userId);
+        if (dto!.IsFollowing == defaultFollow)
+        {
+            // Matches the effective default again — no override needed, keep the table lean.
+            if (existing != null)
+                db.CrmFollows.Remove(existing);
+        }
+        else if (existing != null)
+        {
+            existing.IsFollowing = dto.IsFollowing;
+        }
+        else
+        {
+            db.CrmFollows.Add(new CrmFollow { PotentialId = id, UserId = userId, IsFollowing = dto.IsFollowing });
+        }
+        await db.SaveChangesAsync();
+        return new OkObjectResult(new SetCrmFollowDto { IsFollowing = dto.IsFollowing });
     }
 
     [Function("CreateCrmPotential")]
@@ -186,14 +256,19 @@ public partial class CrmFunctions
             return new BadRequestObjectResult(pickProblem);
 
         var now = DateTimeOffset.UtcNow;
+        var expectedRevenue = dto!.ExpectedRevenue;
+        if (expectedRevenue is null && !dto.ExpectedRevenueIsManual && await AutoCalculateEnabledAsync())
+            expectedRevenue = CrmStageRules.ExpectedRevenue(dto.Amount, dto.Probability);
         var potential = new Potential
         {
             PotentialId = Guid.NewGuid().ToString(),
-            Name = dto!.Name.Trim(),
+            Name = dto.Name.Trim(),
             Description = BlankToNull(dto.Description),
             CrmStageId = linked.Stage!.CrmStageId,
             Probability = dto.Probability,
             Amount = dto.Amount,
+            ExpectedRevenue = expectedRevenue,
+            ExpectedRevenueIsManual = dto.ExpectedRevenueIsManual,
             ExpectedCloseDate = AsDate(dto.ExpectedCloseDate),
             NextAction = BlankToNull(dto.NextAction),
             NextActionDue = string.IsNullOrWhiteSpace(dto.NextAction) ? null : AsDate(dto.NextActionDue),
@@ -211,7 +286,7 @@ public partial class CrmFunctions
         db.Potentials.Add(potential);
         await ApplyRelationshipAsync(linked.ContactId, dto.RelationshipType, relationshipTypes);
         await db.SaveChangesAsync();
-        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId));
+        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
     }
 
     [Function("UpdateCrmPotential")]
@@ -245,6 +320,26 @@ public partial class CrmFunctions
         if (pickProblem != null)
             return new BadRequestObjectResult(pickProblem);
 
+        var previousOwnerUserId = potential.OwnerUserId;
+        var previousOrganizationId = potential.OrganizationId;
+        var previousContactId = potential.ContactId;
+        var before = new PotentialChangeSnapshot(
+            Name: potential.Name,
+            Description: potential.Description,
+            StageName: "",
+            Probability: potential.Probability,
+            Amount: potential.Amount,
+            ExpectedRevenue: potential.ExpectedRevenue,
+            ExpectedCloseDate: potential.ExpectedCloseDate,
+            NextAction: potential.NextAction,
+            NextActionDue: potential.NextActionDue,
+            Source: potential.Source,
+            LostReason: potential.LostReason,
+            ActualCloseDate: potential.ActualCloseDate,
+            OwnerName: "",
+            OrganizationName: "",
+            ContactName: "");
+
         var newOwnerId = BlankToNull(dto.OwnerUserId);
         if (newOwnerId != null && !string.Equals(newOwnerId, potential.OwnerUserId, StringComparison.Ordinal))
         {
@@ -262,6 +357,8 @@ public partial class CrmFunctions
         potential.CrmStageId = linked.Stage.CrmStageId;
         potential.Probability = dto.Probability;
         potential.Amount = dto.Amount;
+        potential.ExpectedRevenue = dto.ExpectedRevenue;
+        potential.ExpectedRevenueIsManual = dto.ExpectedRevenueIsManual;
         potential.ExpectedCloseDate = AsDate(dto.ExpectedCloseDate);
         potential.NextAction = BlankToNull(dto.NextAction);
         potential.NextActionDue = string.IsNullOrWhiteSpace(dto.NextAction) ? null : AsDate(dto.NextActionDue);
@@ -291,7 +388,55 @@ public partial class CrmFunctions
         }
         await ApplyRelationshipAsync(linked.ContactId, dto.RelationshipType, relationshipTypes);
         await db.SaveChangesAsync();
-        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId));
+
+        var stageNames = await db.CrmStages.AsNoTracking()
+            .Where(stage => stage.CrmStageId == previousStageId || stage.CrmStageId == potential.CrmStageId)
+            .ToDictionaryAsync(stage => stage.CrmStageId, stage => stage.Name);
+        var ownerNames = await OwnerNamesAsync([previousOwnerUserId, potential.OwnerUserId]);
+        var orgIds = new[] { previousOrganizationId, potential.OrganizationId }
+            .Where(orgId => orgId != null).Distinct().ToList();
+        var orgNames = await db.Organizations.AsNoTracking()
+            .Where(org => orgIds.Contains(org.OrganizationId))
+            .ToDictionaryAsync(org => org.OrganizationId, org => org.Name);
+        var contactIds = new[] { previousContactId, potential.ContactId }
+            .Where(contactId => contactId != null).Distinct().ToList();
+        var contactNames = await db.Contacts.AsNoTracking()
+            .Where(contact => contactIds.Contains(contact.ContactId))
+            .ToDictionaryAsync(contact => contact.ContactId, contact => contact.Name);
+
+        var after = before with
+        {
+            Name = potential.Name,
+            Description = potential.Description,
+            StageName = stageNames.GetValueOrDefault(potential.CrmStageId, ""),
+            Probability = potential.Probability,
+            Amount = potential.Amount,
+            ExpectedRevenue = potential.ExpectedRevenue,
+            ExpectedCloseDate = potential.ExpectedCloseDate,
+            NextAction = potential.NextAction,
+            NextActionDue = potential.NextActionDue,
+            Source = potential.Source,
+            LostReason = potential.LostReason,
+            ActualCloseDate = potential.ActualCloseDate,
+            OwnerName = ownerNames.GetValueOrDefault(potential.OwnerUserId ?? "", ""),
+            OrganizationName = orgNames.GetValueOrDefault(potential.OrganizationId ?? "", ""),
+            ContactName = contactNames.GetValueOrDefault(potential.ContactId ?? "", "")
+        };
+        before = before with
+        {
+            StageName = stageNames.GetValueOrDefault(previousStageId, ""),
+            OwnerName = ownerNames.GetValueOrDefault(previousOwnerUserId ?? "", ""),
+            OrganizationName = orgNames.GetValueOrDefault(previousOrganizationId ?? "", ""),
+            ContactName = contactNames.GetValueOrDefault(previousContactId ?? "", "")
+        };
+        var changes = CrmChangeNotifyRules.BuildChanges(before, after);
+        var emailWarning = await NotifyPotentialChangedAsync(
+            userId, potential.PotentialId, potential.Name, after.StageName,
+            potential.OwnerUserId, previousOwnerUserId, changes);
+
+        var detail = await LoadDetailAsync(potential.PotentialId, userId);
+        detail.EmailWarning = emailWarning;
+        return new OkObjectResult(detail);
     }
 
     [Function("ArchiveCrmPotential")]
@@ -415,11 +560,12 @@ public partial class CrmFunctions
         });
     }
 
-    private async Task<PotentialDetailDto> LoadDetailAsync(string potentialId)
+    private async Task<PotentialDetailDto> LoadDetailAsync(string potentialId, string userId)
     {
         var item = FinishDetail(await ProjectDetail(db.Potentials.AsNoTracking().Where(p => p.PotentialId == potentialId)).FirstAsync());
         item.OwnerName = (await OwnerNamesAsync([item.OwnerUserId])).GetValueOrDefault(item.OwnerUserId ?? "");
         item.StageChanges = await StageChangesAsync(potentialId);
+        await FillIsFollowingAsync([item], userId);
         return item;
     }
 
@@ -454,6 +600,50 @@ public partial class CrmFunctions
                 noteTimes.TryGetValue(item.PotentialId, out var noteAt) ? noteAt : null,
                 fileTimes.TryGetValue(item.PotentialId, out var fileAt) ? fileAt : null);
         }
+    }
+
+    /// <summary>The two non-per-item layers of the effective follow default for one user.</summary>
+    private async Task<(bool SystemDefault, bool? PersonalDefault)> FollowDefaultsAsync(string userId)
+    {
+        var systemDefaultValue = await db.AppSettings.AsNoTracking()
+            .Where(s => s.Key == Constants.SettingKeys.CrmFollowSystemDefault)
+            .Select(s => s.Value)
+            .FirstOrDefaultAsync();
+        var personalDefault = await db.UserSettings.AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .Select(s => (bool?)s.CrmFollowPersonalDefault)
+            .FirstOrDefaultAsync();
+        return (CrmFollowRules.IsSystemDefault(systemDefaultValue), personalDefault);
+    }
+
+    /// <summary>Sets IsFollowing to the requesting user's effective follow state for each item.</summary>
+    private async Task FillIsFollowingAsync(IReadOnlyCollection<PotentialListItemDto> items, string userId)
+    {
+        if (items.Count == 0)
+            return;
+
+        var (systemDefault, personalDefault) = await FollowDefaultsAsync(userId);
+        var ids = items.Select(item => item.PotentialId).ToList();
+        var overrides = await db.CrmFollows.AsNoTracking()
+            .Where(f => f.UserId == userId && ids.Contains(f.PotentialId))
+            .ToDictionaryAsync(f => f.PotentialId, f => f.IsFollowing);
+
+        foreach (var item in items)
+            item.IsFollowing = CrmFollowRules.EffectiveFollow(
+                systemDefault, personalDefault, overrides.TryGetValue(item.PotentialId, out var o) ? o : null);
+    }
+
+    /// <summary>Potentials the user effectively follows, narrowed from the given query.</summary>
+    private async Task<IQueryable<Potential>> FollowingOnlyAsync(IQueryable<Potential> rows, string userId)
+    {
+        var (systemDefault, personalDefault) = await FollowDefaultsAsync(userId);
+        var defaultFollow = personalDefault ?? systemDefault;
+        return
+            from p in rows
+            join f in db.CrmFollows.AsNoTracking() on new { p.PotentialId, UserId = userId } equals new { f.PotentialId, f.UserId } into followed
+            from f in followed.DefaultIfEmpty()
+            where f != null ? f.IsFollowing : defaultFollow
+            select p;
     }
 
     private async Task<Dictionary<string, string>> OwnerNamesAsync(IEnumerable<string?> userIds)
@@ -536,6 +726,8 @@ public partial class CrmFunctions
             StageOutcome = stage.Outcome,
             Probability = p.Probability,
             Amount = p.Amount,
+            ExpectedRevenue = p.ExpectedRevenue,
+            ExpectedRevenueIsManual = p.ExpectedRevenueIsManual,
             ExpectedCloseDate = p.ExpectedCloseDate,
             NextAction = p.NextAction,
             NextActionDue = p.NextActionDue,
@@ -574,6 +766,8 @@ public partial class CrmFunctions
                 StageOutcome = stage.Outcome,
                 Probability = p.Probability,
                 Amount = p.Amount,
+                ExpectedRevenue = p.ExpectedRevenue,
+                ExpectedRevenueIsManual = p.ExpectedRevenueIsManual,
                 ExpectedCloseDate = p.ExpectedCloseDate,
                 ActualCloseDate = p.ActualCloseDate,
                 NextAction = p.NextAction,
@@ -670,7 +864,9 @@ public partial class CrmFunctions
                     CrmStageId = note.CrmStageId,
                     StageName = stage.Name,
                     Message = note.Message,
-                    CreatedAt = note.CreatedAt
+                    CreatedAt = note.CreatedAt,
+                    ParentCrmDiscussionId = note.ParentCrmDiscussionId,
+                    NeedsAttention = note.NeedsAttention
                 },
                 Present = user != null,
                 First = user != null ? user.FirstName : null,
@@ -679,6 +875,25 @@ public partial class CrmFunctions
             }).ToListAsync();
         foreach (var row in rows)
             row.Item.AuthorName = DisplayName(row.Present, row.First, row.Last, row.Email);
+
+        var discussionIds = rows.Select(row => row.Item.CrmDiscussionId).ToList();
+        var mentions = await (
+            from mention in db.CrmDiscussionMentions.AsNoTracking()
+            where discussionIds.Contains(mention.CrmDiscussionId)
+            join user in db.Users.AsNoTracking() on mention.UserId equals user.Id
+            select new { mention.CrmDiscussionId, mention.UserId, mention.ViewedAt, user.FirstName, user.LastName, user.Email })
+            .ToListAsync();
+        var mentionsByDiscussion = mentions
+            .GroupBy(m => m.CrmDiscussionId)
+            .ToDictionary(g => g.Key, g => g.Select(m => new CrmDiscussionMentionDto
+            {
+                UserId = m.UserId,
+                Name = UserDisplayNameRules.Resolve(m.FirstName, m.LastName, m.Email),
+                ViewedAt = m.ViewedAt
+            }).ToList());
+        foreach (var row in rows)
+            row.Item.Mentions = mentionsByDiscussion.GetValueOrDefault(row.Item.CrmDiscussionId, new());
+
         return rows.Select(row => row.Item).ToList();
     }
 

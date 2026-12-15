@@ -1053,12 +1053,14 @@ namespace My.Functions
                     .Include(r => r.FormCredits)
                     .Include(r => r.Department)
                     .Include(r => r.FiledPdfs)
+                    .AsSplitQuery()
                     .AsQueryable()
                 : _dbContext.ExpenseReports.AsNoTracking()
                     .Include(r => r.Lines).ThenInclude(l => l.Receipts)
                     .Include(r => r.FormCredits)
                     .Include(r => r.Department)
-                    .Include(r => r.FiledPdfs);
+                    .Include(r => r.FiledPdfs)
+                    .AsSplitQuery();
 
             return await query
                 .FirstOrDefaultAsync(r => r.ExpenseReportId == id && r.UserId == userId);
@@ -1068,9 +1070,12 @@ namespace My.Functions
         {
             var query = tracking
                 ? _dbContext.ExpenseReports
-                    .Include(r => r.Lines).Include(r => r.Department).Include(r => r.FiledPdfs).AsQueryable()
+                    .Include(r => r.Lines).Include(r => r.Department).Include(r => r.FiledPdfs)
+                    .AsSplitQuery()
+                    .AsQueryable()
                 : _dbContext.ExpenseReports.AsNoTracking()
-                    .Include(r => r.Lines).Include(r => r.Department).Include(r => r.FiledPdfs);
+                    .Include(r => r.Lines).Include(r => r.Department).Include(r => r.FiledPdfs)
+                    .AsSplitQuery();
 
             var report = await query.FirstOrDefaultAsync(r => r.ExpenseReportId == id);
             if (report == null || !ExpenseReportRules.CanView(report.UserId, userId, isManager))
@@ -1112,6 +1117,7 @@ namespace My.Functions
             var reports = await source
                 .Include(r => r.Lines)
                 .ThenInclude(l => l.Receipts)
+                .AsSplitQuery()
                 .ToListAsync();
             var zones = await OwnerTimeZonesAsync(reports.Select(report => report.UserId));
             var rows = reports.Select(report => ToListDto(report, ZoneFor(zones, report.UserId))).ToList();

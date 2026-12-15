@@ -727,6 +727,12 @@ namespace My.DAL.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<bool>("NeedsAttention")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ParentCrmDiscussionId")
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("PotentialId")
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
@@ -735,9 +741,45 @@ namespace My.DAL.Data.Migrations
 
                     b.HasIndex("CrmStageId");
 
+                    b.HasIndex("ParentCrmDiscussionId");
+
                     b.HasIndex("PotentialId");
 
                     b.ToTable("CrmDiscussions");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.CrmDiscussionMention", b =>
+                {
+                    b.Property<string>("CrmDiscussionId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTimeOffset?>("ViewedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CrmDiscussionId", "UserId");
+
+                    b.ToTable("CrmDiscussionMentions");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.CrmFollow", b =>
+                {
+                    b.Property<string>("PotentialId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("UserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("IsFollowing")
+                        .HasColumnType("bit");
+
+                    b.HasKey("PotentialId", "UserId");
+
+                    b.ToTable("CrmFollows");
                 });
 
             modelBuilder.Entity("My.DAL.Models.CrmStage", b =>
@@ -745,6 +787,10 @@ namespace My.DAL.Data.Migrations
                     b.Property<string>("CrmStageId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ColorHex")
+                        .HasMaxLength(7)
+                        .HasColumnType("nvarchar(7)");
 
                     b.Property<int>("DefaultProbability")
                         .HasColumnType("int");
@@ -760,6 +806,9 @@ namespace My.DAL.Data.Migrations
                         .HasColumnType("nvarchar(20)");
 
                     b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StaleDaysOverride")
                         .HasColumnType("int");
 
                     b.HasKey("CrmStageId");
@@ -1506,6 +1555,13 @@ namespace My.DAL.Data.Migrations
                     b.Property<DateTime?>("ExpectedCloseDate")
                         .HasColumnType("date");
 
+                    b.Property<decimal?>("ExpectedRevenue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<bool>("ExpectedRevenueIsManual")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -1959,6 +2015,14 @@ namespace My.DAL.Data.Migrations
                     b.Property<DateTime?>("CalendarBackfillAcknowledgedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool?>("CrmFollowPersonalDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CrmNotifyOnFollowedActivity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
                     b.Property<int>("DefaultStartTimeMinutes")
                         .HasColumnType("int");
 
@@ -2161,15 +2225,44 @@ namespace My.DAL.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("My.DAL.Models.CrmDiscussion", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentCrmDiscussionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("My.DAL.Models.Potential", "Potential")
                         .WithMany("Discussions")
                         .HasForeignKey("PotentialId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.Navigation("Parent");
+
                     b.Navigation("Potential");
 
                     b.Navigation("Stage");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.CrmDiscussionMention", b =>
+                {
+                    b.HasOne("My.DAL.Models.CrmDiscussion", "Discussion")
+                        .WithMany("Mentions")
+                        .HasForeignKey("CrmDiscussionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Discussion");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.CrmFollow", b =>
+                {
+                    b.HasOne("My.DAL.Models.Potential", "Potential")
+                        .WithMany("Follows")
+                        .HasForeignKey("PotentialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Potential");
                 });
 
             modelBuilder.Entity("My.DAL.Models.Department", b =>
@@ -2475,6 +2568,11 @@ namespace My.DAL.Data.Migrations
                     b.Navigation("TrackedTasks");
                 });
 
+            modelBuilder.Entity("My.DAL.Models.CrmDiscussion", b =>
+                {
+                    b.Navigation("Mentions");
+                });
+
             modelBuilder.Entity("My.DAL.Models.Department", b =>
                 {
                     b.Navigation("Contacts");
@@ -2527,6 +2625,8 @@ namespace My.DAL.Data.Migrations
                     b.Navigation("Attachments");
 
                     b.Navigation("Discussions");
+
+                    b.Navigation("Follows");
 
                     b.Navigation("StageChanges");
 

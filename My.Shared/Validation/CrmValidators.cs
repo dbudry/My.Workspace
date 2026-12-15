@@ -29,6 +29,10 @@ public class CreatePotentialDtoValidator : AbstractValidator<CreatePotentialDto>
             .GreaterThanOrEqualTo(0).When(x => x.Amount.HasValue)
             .WithMessage("Forecast revenue can't be negative.");
 
+        RuleFor(x => x.ExpectedRevenue)
+            .GreaterThanOrEqualTo(0).When(x => x.ExpectedRevenue.HasValue)
+            .WithMessage("Expected revenue can't be negative.");
+
         RuleFor(x => x.OrganizationId).MaximumLength(450);
         RuleFor(x => x.ContactId).MaximumLength(450);
         RuleFor(x => x.RelationshipType).Custom(RelationshipTypeValidation.AddOptionalFailure);
@@ -72,6 +76,8 @@ public class CreateCrmDiscussionDtoValidator : AbstractValidator<CreateCrmDiscus
         RuleFor(x => x.Message)
             .NotEmpty().WithMessage("Discussion is required.")
             .MaximumLength(CreatePotentialDtoValidator.DescriptionMaxLength);
+        RuleFor(x => x.MentionedUserIds).NotNull();
+        RuleForEach(x => x.MentionedUserIds).NotEmpty().MaximumLength(CrmNotifyRecipientRules.UserIdMaxLength);
     }
 }
 
@@ -88,6 +94,13 @@ public class CreateCrmStageDtoValidator : AbstractValidator<CreateCrmStageDto>
         RuleFor(x => x.Outcome)
             .Must(outcome => CrmStageRules.TryCanonicalOutcome(outcome, out _))
             .WithMessage("Outcome must be Open, Closed Won, or Closed Lost.");
+        RuleFor(x => x.StaleDaysOverride)
+            .InclusiveBetween(CrmStaleRules.MinDays, CrmStaleRules.MaxDays)
+            .When(x => x.StaleDaysOverride.HasValue)
+            .WithMessage($"Stale days must be between {CrmStaleRules.MinDays} and {CrmStaleRules.MaxDays}.");
+        RuleFor(x => x.ColorHex)
+            .Must(CrmStageColorRules.IsValid)
+            .WithMessage("Color must be one of the stage palette colors.");
     }
 }
 
@@ -126,15 +139,6 @@ public class SaveCrmPickListDtoValidator : AbstractValidator<SaveCrmPickListDto>
     }
 }
 
-public class SaveCrmNotifyUsersDtoValidator : AbstractValidator<SaveCrmNotifyUsersDto>
-{
-    public SaveCrmNotifyUsersDtoValidator()
-    {
-        RuleFor(x => x.UserIds).NotNull();
-        RuleForEach(x => x.UserIds).NotEmpty().MaximumLength(CrmNotifyRecipientRules.UserIdMaxLength);
-    }
-}
-
 public class CrmStaleSettingsDtoValidator : AbstractValidator<CrmStaleSettingsDto>
 {
     public CrmStaleSettingsDtoValidator()
@@ -143,6 +147,10 @@ public class CrmStaleSettingsDtoValidator : AbstractValidator<CrmStaleSettingsDt
             .InclusiveBetween(CrmStaleRules.MinDays, CrmStaleRules.MaxDays)
             .WithMessage($"Days must be between {CrmStaleRules.MinDays} and {CrmStaleRules.MaxDays}.");
     }
+}
+
+public class CrmAutoCalculateSettingsDtoValidator : AbstractValidator<CrmAutoCalculateSettingsDto>
+{
 }
 
 public class UploadCrmAttachmentDtoValidator : AbstractValidator<UploadCrmAttachmentDto>
@@ -170,6 +178,10 @@ public class SetNextActionDtoValidator : AbstractValidator<SetNextActionDto>
     {
         RuleFor(x => x.NextAction).MaximumLength(CrmNextActionRules.TextMaxLength);
     }
+}
+
+public class SetCrmFollowDtoValidator : AbstractValidator<SetCrmFollowDto>
+{
 }
 
 public class BulkUpdatePotentialsDtoValidator : AbstractValidator<BulkUpdatePotentialsDto>

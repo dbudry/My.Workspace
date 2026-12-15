@@ -1,20 +1,21 @@
 using Microsoft.EntityFrameworkCore;
 using My.DAL.Models;
+using My.Functions.Helpers;
 using My.Shared.Rules;
 using Xunit;
 
 namespace My.Tests.Integration;
 
-/// <summary>
-/// Two guards in <c>CrmFunction.Stages.cs</c>/<c>CrmFunction.cs</c> had no tests. Both exercise the
-/// query/condition directly against the real DB rather than invoking the Azure Function (no
-/// HttpRequestData/ClaimsPrincipal test harness exists in this repo yet — see
-/// TrackedTaskStopwatchLinkOwnershipTests.cs for the same pattern). A manual diff against the
-/// production code is still needed to catch the check itself ever being weakened or removed.
-/// </summary>
 public class CrmFunctionGuardTests
 {
-    /// <summary>Mirrors CrmFunction.Stages.cs:87-88: an outcome change is blocked while a potential is in the stage.</summary>
+    /// <summary>
+    /// Calls the real <see cref="CrmPotentialQueries.InStage"/> query (against this real DB row)
+    /// and the real <see cref="CrmStageRules.OutcomeChangeBlocked"/> decision, so changing what
+    /// either one returns for these inputs is caught here. It does not cover the function wiring:
+    /// <c>outcomeChanged</c> is still computed as a local, so removing the call to
+    /// <c>OutcomeChangeBlocked</c> from <c>CrmFunction.Stages.cs</c> would not fail this test — no
+    /// HttpRequestData/ClaimsPrincipal test harness exists in this repo to close that gap.
+    /// </summary>
     [SqlServerFact]
     public async Task Stage_outcome_change_is_blocked_while_a_potential_is_in_it()
     {
@@ -43,12 +44,12 @@ public class CrmFunctionGuardTests
         try
         {
             var outcomeChanged = !string.Equals(stage.Outcome, CrmStageRules.ClosedWon, StringComparison.Ordinal);
-            var inUse = await db.Potentials.AnyAsync(row => row.CrmStageId == stage.CrmStageId);
-            Assert.True(outcomeChanged && inUse);
+            var inUse = await db.Potentials.AnyAsync(CrmPotentialQueries.InStage(stage.CrmStageId));
+            Assert.True(CrmStageRules.OutcomeChangeBlocked(outcomeChanged, inUse));
 
             await db.Potentials.Where(row => row.PotentialId == potential.PotentialId).ExecuteDeleteAsync();
-            var inUseAfterMove = await db.Potentials.AnyAsync(row => row.CrmStageId == stage.CrmStageId);
-            Assert.False(inUseAfterMove);
+            var inUseAfterMove = await db.Potentials.AnyAsync(CrmPotentialQueries.InStage(stage.CrmStageId));
+            Assert.False(CrmStageRules.OutcomeChangeBlocked(outcomeChanged, inUseAfterMove));
         }
         finally
         {
@@ -58,7 +59,13 @@ public class CrmFunctionGuardTests
         }
     }
 
-    /// <summary>Mirrors CrmFunction.cs:235-236: an archived potential refuses the update.</summary>
+    /// <summary>
+    /// <c>CrmFunction.cs:235-236</c> blocks the update on a single field with nothing to extract
+    /// beyond restating it. This only confirms <c>IsArchived</c> round-trips through the DB as
+    /// expected; it would still pass if the check were removed from <c>UpdatePotentialAsync</c>.
+    /// Same limitation as TrackedTaskStopwatchLinkOwnershipTests.cs — no HttpRequestData/
+    /// ClaimsPrincipal test harness exists in this repo to test the function itself.
+    /// </summary>
     [SqlServerFact]
     public async Task An_archived_potential_blocks_the_update_guard()
     {

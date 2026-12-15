@@ -22,7 +22,8 @@ public class CrmService
         string? stage = null,
         string? organizationId = null,
         bool mineOnly = false,
-        bool staleOnly = false)
+        bool staleOnly = false,
+        bool followingOnly = false)
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         var path = ListQueryUrlBuilder.Build(
@@ -31,25 +32,31 @@ public class CrmService
             ("stage", stage),
             ("organizationId", organizationId),
             ("mine", mineOnly ? "true" : null),
-            ("stale", staleOnly ? "true" : null));
+            ("stale", staleOnly ? "true" : null),
+            ("following", followingOnly ? "true" : null));
         var response = await client.GetAsync(path);
         if (!response.IsSuccessStatusCode)
             return null;
         return await response.Content.ReadFromJsonAsync<PagedResponse<PotentialListItemDto>>();
     }
 
+    /// <summary>10,000 rows at the max page size. Far more than this CRM has, so hitting it means something is wrong.</summary>
+    public const int MaxPages = 200;
+
     /// <summary>
     /// Every potential that matches, read page by page. The list and the board filter, sort and total
-    /// in the browser, so they need the whole set, not the first page. Null when any page request fails,
-    /// or when the set does not end within <see cref="MaxPages"/> pages, so a partial list is never
-    /// shown or exported as if it were complete.
+    /// in the browser, so they need the whole set, not the first page. <see cref="CrmListLoadResult.Items"/>
+    /// is null when any page request fails, or when the set does not end within <see cref="MaxPages"/>
+    /// pages, so a partial list is never shown or exported as if it were complete; a caller tells the
+    /// two failures apart with <see cref="CrmListLoadResult.TooManyRows"/>, since a retry cannot fix the second.
     /// </summary>
-    public async Task<List<PotentialListItemDto>?> ListAllAsync(
+    public async Task<CrmListLoadResult> ListAllAsync(
         string? search,
         bool includeArchived,
         string? stage = null,
         bool mineOnly = false,
-        bool staleOnly = false)
+        bool staleOnly = false,
+        bool followingOnly = false)
     {
         var all = new List<PotentialListItemDto>();
         for (var page = 1; page <= MaxPages; page++)
@@ -64,19 +71,26 @@ public class CrmService
                 },
                 stage,
                 mineOnly: mineOnly,
-                staleOnly: staleOnly);
+                staleOnly: staleOnly,
+                followingOnly: followingOnly);
             if (response == null)
-                return null;
+                return new CrmListLoadResult(null, TooManyRows: false);
             all.AddRange(response.Items ?? []);
             if (!response.HasNext)
-                return all;
+                return new CrmListLoadResult(all, TooManyRows: false);
         }
 
-        return null;
+        return new CrmListLoadResult(null, TooManyRows: true);
     }
 
-    /// <summary>10,000 rows at the max page size. Far more than this CRM has, so hitting it means something is wrong.</summary>
-    public const int MaxPages = 200;
+    public async Task<List<PotentialListItemDto>?> FollowingAsync()
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync(Constants.API.Crm.Following);
+        if (!response.IsSuccessStatusCode)
+            return null;
+        return await response.Content.ReadFromJsonAsync<List<PotentialListItemDto>>();
+    }
 
     public async Task<PotentialDetailDto?> GetAsync(string potentialId)
     {
@@ -117,6 +131,12 @@ public class CrmService
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         return client.PostAsJsonAsync($"{Constants.API.Crm.Potentials}/{potentialId}/next-action", dto);
+    }
+
+    public Task<HttpResponseMessage> SetFollowAsync(string potentialId, bool isFollowing)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync($"{Constants.API.Crm.Potentials}/{potentialId}/follow", new SetCrmFollowDto { IsFollowing = isFollowing });
     }
 
     public Task<HttpResponseMessage> BulkUpdateAsync(BulkUpdatePotentialsDto dto)
@@ -213,22 +233,22 @@ public class CrmService
         return client.PutAsJsonAsync(route, new SaveCrmPickListDto { Items = items.ToList() });
     }
 
-    public async Task<List<CrmNotifyUserDto>?> NotifyUsersAsync()
+    public async Task<List<CrmUserDto>?> CrmUsersAsync()
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
-        var response = await client.GetAsync(Constants.API.Crm.NotifyUsers);
+        var response = await client.GetAsync(Constants.API.Crm.Users);
         if (!response.IsSuccessStatusCode)
             return null;
-        return await response.Content.ReadFromJsonAsync<List<CrmNotifyUserDto>>();
+        return await response.Content.ReadFromJsonAsync<List<CrmUserDto>>();
     }
 
-    public Task<HttpResponseMessage> SaveNotifyUsersAsync(IEnumerable<string> userIds)
+    public async Task<CrmFollowSettingsDto?> FollowSettingsAsync()
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
-        return client.PutAsJsonAsync(Constants.API.Crm.NotifyUsers, new SaveCrmNotifyUsersDto
-        {
-            UserIds = userIds.ToList()
-        });
+        var response = await client.GetAsync(Constants.API.Crm.FollowSettings);
+        if (!response.IsSuccessStatusCode)
+            return null;
+        return await response.Content.ReadFromJsonAsync<CrmFollowSettingsDto>();
     }
 
     public async Task<int> StaleDaysAsync()
@@ -245,6 +265,22 @@ public class CrmService
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         return client.PutAsJsonAsync(Constants.API.Crm.StaleDays, new CrmStaleSettingsDto { Days = days });
+    }
+
+    public async Task<bool> AutoCalculateExpectedRevenueAsync()
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync(Constants.API.Crm.AutoCalculate);
+        if (!response.IsSuccessStatusCode)
+            return true;
+        var dto = await response.Content.ReadFromJsonAsync<CrmAutoCalculateSettingsDto>();
+        return dto?.Enabled ?? true;
+    }
+
+    public Task<HttpResponseMessage> SaveAutoCalculateExpectedRevenueAsync(bool enabled)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync(Constants.API.Crm.AutoCalculate, new CrmAutoCalculateSettingsDto { Enabled = enabled });
     }
 
     public async Task<CrmDashboardDto?> DashboardAsync()
@@ -276,6 +312,49 @@ public class CrmService
         return await response.Content.ReadFromJsonAsync<PagedResponse<CrmReportRowDto>>();
     }
 
+    /// <summary>Every report row that matches, read page by page, for CSV export. See <see cref="ListAllAsync"/>.</summary>
+    public async Task<CrmReportLoadResult> ReportAllAsync(string? search, string? stage, DateTime? from, DateTime? to)
+    {
+        var all = new List<CrmReportRowDto>();
+        for (var page = 1; page <= MaxPages; page++)
+        {
+            var response = await ReportAsync(
+                new ListQueryParameters { PageNumber = page, PageSize = ListQueryParameters.MaxPageSize, Search = search },
+                stage, from, to);
+            if (response == null)
+                return new CrmReportLoadResult(null, TooManyRows: false);
+            all.AddRange(response.Items ?? []);
+            if (!response.HasNext)
+                return new CrmReportLoadResult(all, TooManyRows: false);
+        }
+
+        return new CrmReportLoadResult(null, TooManyRows: true);
+    }
+
+    /// <summary>
+    /// The Report grid as a colored Excel or PDF file (a CSV can't carry color, so this hits the
+    /// server instead — see <see cref="My.Shared.Rules.CrmCsvRules.ReportCells"/> for the shared
+    /// column set all three export formats use).
+    /// </summary>
+    public async Task<CrmReportFileExportResult> ReportExportAsync(
+        string format, bool highlightRows, string? search, string? stage, DateTime? from, DateTime? to)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var parts = new List<string> { $"format={Uri.EscapeDataString(format)}" };
+        if (highlightRows) parts.Add("highlight=true");
+        if (!string.IsNullOrWhiteSpace(search)) parts.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        if (!string.IsNullOrWhiteSpace(stage)) parts.Add($"stage={Uri.EscapeDataString(stage)}");
+        if (from != null) parts.Add($"from={from:yyyy-MM-dd}");
+        if (to != null) parts.Add($"to={to:yyyy-MM-dd}");
+
+        using var response = await client.GetAsync($"{Constants.API.Crm.ReportExport}?{string.Join('&', parts)}");
+        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            return new CrmReportFileExportResult(null, (await response.Content.ReadAsStringAsync()).Trim('"'));
+
+        response.EnsureSuccessStatusCode();
+        return new CrmReportFileExportResult(await response.Content.ReadAsByteArrayAsync(), null);
+    }
+
     public Task<HttpResponseMessage> CreateStatusAsync(string potentialId, CreatePotentialStatusDto dto)
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
@@ -286,6 +365,12 @@ public class CrmService
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         return client.PostAsJsonAsync($"{Constants.API.Crm.Potentials}/{potentialId}/discussions", dto);
+    }
+
+    public Task<HttpResponseMessage> MarkMentionsViewedAsync(string potentialId)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync<object?>($"{Constants.API.Crm.Potentials}/{potentialId}/discussions/mentions/viewed", null);
     }
 
     public Task<HttpResponseMessage> UploadAttachmentAsync(string potentialId, UploadCrmAttachmentDto dto)
@@ -317,3 +402,15 @@ public class CrmService
         return await response.Content.ReadFromJsonAsync<CrmAttachmentContentDto>();
     }
 }
+
+/// <summary>
+/// Null <paramref name="Items"/> is a failed load; <paramref name="TooManyRows"/> tells the caller
+/// whether retrying could help (false) or the set itself is too large to load this way (true).
+/// </summary>
+public sealed record CrmListLoadResult(List<PotentialListItemDto>? Items, bool TooManyRows);
+
+/// <summary>Same contract as <see cref="CrmListLoadResult"/>, for the CRM Report's CSV export.</summary>
+public sealed record CrmReportLoadResult(List<CrmReportRowDto>? Items, bool TooManyRows);
+
+/// <summary>Null <paramref name="Bytes"/> is a failed export; <paramref name="Error"/> is the server's own message.</summary>
+public sealed record CrmReportFileExportResult(byte[]? Bytes, string? Error);

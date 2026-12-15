@@ -44,7 +44,7 @@ public partial class CrmFunctions
         potential.ModifiedByUserId = userId;
         potential.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync();
-        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId));
+        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
     }
 
     /// <summary>
@@ -149,9 +149,7 @@ public partial class CrmFunctions
         if (contact == null)
             return new NotFoundObjectResult("Contact not found.");
 
-        // Contacts belong to Organizations. A CRM Editor can link any contact to a potential they can
-        // edit, so "a potential uses it" is no real barrier — require Organizations Editor instead.
-        if (!Constants.Roles.HasScopedAccess(principal, Constants.Scopes.Organizations, Constants.Roles.Editor))
+        if (!CrmContactRules.CanEdit(principal))
         {
             return new ObjectResult("Edit this contact from Organizations.")
             {

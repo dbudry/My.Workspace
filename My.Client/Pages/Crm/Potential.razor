@@ -10,7 +10,21 @@
 <PageTitle>@(IsNew ? "New potential" : name)</PageTitle>
 
 <PageHeader Title="@(IsNew ? "New potential" : name)">
+    <ChildContent>
+        @if (!loading)
+        {
+            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" OnClick="GoBack">Back</MudButton>
+        }
+    </ChildContent>
     <Actions>
+        @if (!IsNew)
+        {
+            <MudButton Variant="Variant.Outlined"
+                       StartIcon="@(isFollowing ? Icons.Material.Filled.Star : Icons.Material.Filled.StarBorder)"
+                       Disabled="followBusy" OnClick="ToggleFollowAsync">
+                @(isFollowing ? "Following" : "Follow")
+            </MudButton>
+        }
         @if (canEdit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="saving" OnClick="SaveAsync">Save</MudButton>
@@ -33,8 +47,12 @@ else
         @foreach (var stage in stages)
         {
             var selected = stage.CrmStageId == stageId;
+            var stageColor = CrmStageColorRules.Resolve(stage.ColorHex);
+            var style = selected
+                ? $"background-color:{stageColor}; border-color:{stageColor}; color:{CrmStageColorRules.ContrastText(stage.ColorHex)};"
+                : $"border-color:{stageColor};";
             <MudButton Variant="@(selected ? Variant.Filled : Variant.Outlined)"
-                       Color="@StageColor(stage.Outcome)"
+                       Style="@style"
                        Size="Size.Small"
                        Disabled="@(IsNew || (!canEdit && !selected))"
                        OnClick="@(() => OnStageChanged(stage.CrmStageId))">
@@ -42,7 +60,7 @@ else
             </MudButton>
         }
     </MudStack>
-    <MudTabs>
+    <MudTabs TabPanelsClass="pt-4">
         <MudTabPanel Text="Details">
             <MudGrid Spacing="2">
                 <MudItem xs="12">
@@ -50,16 +68,25 @@ else
                                   Immediate="true" Disabled="@(!canEdit)" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudNumericField T="int" @bind-Value="probability" Label="Probability" Variant="Variant.Outlined"
+                    <MudNumericField T="int" Value="probability" ValueChanged="OnProbabilityChanged" Label="Probability" Variant="Variant.Outlined"
                                      Min="0" Max="100" HideSpinButtons="true" Disabled="@(!canEdit)" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudNumericField T="decimal?" @bind-Value="amount" Label="Forecast Revenue" Variant="Variant.Outlined"
+                    <MudNumericField T="decimal?" Value="amount" ValueChanged="OnAmountChanged" Label="Forecast Revenue" Variant="Variant.Outlined"
                                      Min="0" HideSpinButtons="true" Format="N2"
                                      Adornment="Adornment.Start" AdornmentText="$" Disabled="@(!canEdit)" />
                 </MudItem>
-                <MudItem xs="12" sm="4">
-                    <MudTextField Value="@ExpectedRevenueText" Label="Expected Revenue" Variant="Variant.Outlined" ReadOnly="true" />
+                <MudItem xs="12" sm="4" Class="d-flex align-center gap-1">
+                    <MudNumericField T="decimal?" Value="expectedRevenue" ValueChanged="OnExpectedRevenueChanged" Label="Expected Revenue" Variant="Variant.Outlined"
+                                     Min="0" HideSpinButtons="true" Format="N2"
+                                     Adornment="Adornment.Start" AdornmentText="$" Disabled="@(!canEdit)"
+                                     HelperText="@(expectedRevenueIsManual ? "Manually set" : null)" />
+                    @if (canEdit && expectedRevenueIsManual && autoCalculateEnabled)
+                    {
+                        <MudTooltip Text="Reset to auto-calculate">
+                            <MudIconButton Icon="@Icons.Material.Filled.Autorenew" Size="Size.Small" OnClick="ResetExpectedRevenueToAuto" />
+                        </MudTooltip>
+                    }
                 </MudItem>
                 <MudItem xs="12" sm="6">
                     <MudDatePicker @bind-Date="expectedClose" Label="Forecast Close" Variant="Variant.Outlined" Disabled="@(!canEdit)" />
@@ -308,21 +335,77 @@ else
             <MudTabPanel Text="Discussion">
                 @if (canPost)
                 {
+                    @if (replyToDiscussionId != null)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                            <div class="d-flex align-center justify-space-between" style="width:100%;">
+                                <span>Replying to @ReplyToAuthorName</span>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="CancelReply">Cancel</MudButton>
+                            </div>
+                        </MudAlert>
+                    }
                     <MudGrid Spacing="2" Class="mb-3">
                         <MudItem xs="12">
-                            <MudTextField @bind-Value="discussionMessage" Label="Discussion" Variant="Variant.Outlined" Immediate="true"
-                                          Lines="3" MaxLength="@CreatePotentialDtoValidator.DescriptionMaxLength" />
+                            <MentionTextArea @ref="discussionMentionTextArea"
+                                              @bind-Value="discussionMessage" @bind-MentionedUserIds="discussionMentionIds"
+                                              Users="crmUsers" Label="Discussion"
+                                              MaxLength="@CreatePotentialDtoValidator.DescriptionMaxLength"
+                                              Placeholder="Type @@ to tag someone" />
+                        </MudItem>
+                        <MudItem xs="12" Class="d-flex align-center">
+                            <MudCheckBox T="bool" @bind-Value="discussionNeedsAttention" Color="Color.Warning"
+                                         Label="Flag for review" />
                         </MudItem>
                         <MudItem xs="12">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="saving" OnClick="AddDiscussionAsync">Post</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="saving" OnClick="AddDiscussionAsync">
+                                @if (saving)
+                                {
+                                    <MudProgressCircular Indeterminate="true" Size="Size.Small" Class="mr-2" />
+                                }
+                                @(replyToDiscussionId == null ? "Post" : "Post reply")
+                            </MudButton>
                         </MudItem>
                     </MudGrid>
                 }
                 @foreach (var note in StageDiscussions)
                 {
-                    <MudPaper Outlined="true" Class="pa-3 mb-2">
+                    <MudPaper Outlined="true" Class="@("pa-3 mb-2" + (note.NeedsAttention ? " border-warning" : ""))">
                         <MudText Typo="Typo.caption">@note.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm") · @note.StageName · @note.AuthorName</MudText>
+                        @if (note.NeedsAttention)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="ml-2">Needs attention</MudChip>
+                        }
                         <MudText Typo="Typo.body2">@note.Message</MudText>
+                        @if (note.Mentions.Count > 0)
+                        {
+                            <div class="mt-1">
+                                @foreach (var mention in note.Mentions)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="mr-1">@@@mention.Name</MudChip>
+                                }
+                            </div>
+                        }
+                        @if (canPost)
+                        {
+                            <MudButton Variant="Variant.Text" Size="Size.Small" Class="mt-1"
+                                       OnClick="@(() => StartReply(note.CrmDiscussionId))">Reply</MudButton>
+                        }
+                        @foreach (var reply in RepliesTo(note.CrmDiscussionId))
+                        {
+                            <MudPaper Outlined="true" Class="pa-2 mt-2 ml-4">
+                                <MudText Typo="Typo.caption">@reply.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm") · @reply.AuthorName</MudText>
+                                <MudText Typo="Typo.body2">@reply.Message</MudText>
+                                @if (reply.Mentions.Count > 0)
+                                {
+                                    <div class="mt-1">
+                                        @foreach (var mention in reply.Mentions)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Info" Class="mr-1">@@@mention.Name</MudChip>
+                                        }
+                                    </div>
+                                }
+                            </MudPaper>
+                        }
                     </MudPaper>
                 }
             </MudTabPanel>
@@ -330,7 +413,8 @@ else
             <MudTabPanel Text="Attachments">
                 @if (canEdit)
                 {
-                    <InputFile OnChange="OnFileAsync" accept="@Accept" class="mb-3" />
+                    <FileDropZone Title="Upload attachments" Description="Attach one or more files to this potential"
+                                  Accept="@Accept" Multiple="true" OnFileSelected="OnFileAsync" />
                 }
                 @if (IsNew)
                 {

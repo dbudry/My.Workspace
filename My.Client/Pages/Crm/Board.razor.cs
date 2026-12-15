@@ -17,7 +17,10 @@ public partial class Board
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private LocalStorageService LocalStorage { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
     [CascadingParameter] private Task<AuthenticationState> AuthStateTask { get; set; } = null!;
+
+    private string PotentialReturnQuery => $"from={Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))}";
 
     private MudDropContainer<PotentialListItemDto>? container;
     private const string PrefsStorageKey = "crm.board";
@@ -32,6 +35,7 @@ public partial class Board
     private int staleDays = CrmStaleRules.DefaultDays;
     private string? search;
     private bool loading = true;
+    private bool pendingContainerRefresh;
     private int loadVersion;
     private readonly Dictionary<string, string> knownOwners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> knownAccounts = new(StringComparer.Ordinal);
@@ -136,16 +140,20 @@ public partial class Board
         try
         {
             var loaded = await Crm.ListAllAsync(
-                search, includeArchived: false, stage: null, mineOnly: prefs.MineOnly, staleOnly: prefs.StaleOnly);
+                search, includeArchived: false, stage: null, mineOnly: prefs.MineOnly, staleOnly: prefs.StaleOnly, followingOnly: prefs.FollowingOnly);
             if (version != loadVersion)
                 return;
-            if (loaded == null)
+            if (loaded.Items == null)
             {
-                Snackbar.Add("Couldn't load the potentials. Try the filter again.", Severity.Error);
+                Snackbar.Add(
+                    loaded.TooManyRows
+                        ? "Too many potentials match to load at once. Narrow the filter."
+                        : "Couldn't load the potentials. Try the filter again.",
+                    Severity.Error);
                 return;
             }
 
-            allItems = loaded;
+            allItems = loaded.Items;
             BuildChoices();
             ApplyView();
         }
@@ -154,9 +162,20 @@ public partial class Board
             if (version == loadVersion)
             {
                 loading = false;
-                container?.Refresh();
+                // Refresh() rebuilds the drop container's zone map from the Items parameter as
+                // currently bound. That binding only updates on the next render, so refreshing
+                // here would still see the previous (pre-reload) list. Defer to OnAfterRenderAsync.
+                pendingContainerRefresh = true;
             }
         }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!pendingContainerRefresh)
+            return;
+        pendingContainerRefresh = false;
+        container?.Refresh();
     }
 
     private async Task OnItemDroppedAsync(MudItemDropInfo<PotentialListItemDto> drop)
@@ -252,10 +271,9 @@ public partial class Board
         return result is { Canceled: false, Data: string reason } && !string.IsNullOrWhiteSpace(reason) ? reason : null;
     }
 
-    private static Color StageColor(string outcome) => outcome switch
+    private int StaleDaysFor(string crmStageId)
     {
-        CrmStageRules.ClosedWon => Color.Success,
-        CrmStageRules.ClosedLost => Color.Error,
-        _ => Color.Info
-    };
+        var stage = stages.FirstOrDefault(s => s.CrmStageId == crmStageId);
+        return CrmStaleRules.EffectiveStaleDays(stage?.StaleDaysOverride, staleDays);
+    }
 }

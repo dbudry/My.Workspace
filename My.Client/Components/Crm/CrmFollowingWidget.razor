@@ -1,0 +1,59 @@
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+@inject CrmService Crm
+
+@if (items == null)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (items.Count == 0)
+{
+    <MudText Typo="Typo.body2" Style="color: var(--mud-palette-text-secondary);">
+        You aren't following any potentials. Follow one from its page to see it here.
+    </MudText>
+}
+else
+{
+    <MudSimpleTable Dense="true" Hover="true">
+        <tbody>
+            @foreach (var item in items)
+            {
+                <tr style="cursor:pointer;" @onclick="@(() => Open(item))">
+                    <td>
+                        <MudText Typo="Typo.body2">@item.Name</MudText>
+                        <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">@item.StageName</MudText>
+                    </td>
+                    <td>
+                        @if (!string.IsNullOrWhiteSpace(item.NextAction))
+                        {
+                            var overdue = CrmNextActionRules.IsOverdue(item.NextActionDue, item.StageOutcome, DateTime.Today);
+                            <MudText Typo="Typo.body2" Color="@(overdue ? Color.Error : Color.Default)">@item.NextAction</MudText>
+                            @if (item.NextActionDue.HasValue)
+                            {
+                                <MudText Typo="Typo.caption" Color="@(overdue ? Color.Error : Color.Default)">Due @item.NextActionDue.Value.ToString("yyyy-MM-dd")</MudText>
+                            }
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">No next action</MudText>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+}
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+
+    private List<PotentialListItemDto>? items;
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = await Crm.FollowingAsync() ?? new();
+    }
+
+    private void Open(PotentialListItemDto item) =>
+        Navigation.NavigateTo($"crm/potential/{item.PotentialId}?from={Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri))}");
+}

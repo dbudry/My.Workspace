@@ -40,6 +40,8 @@ namespace My.DAL.Data
         public DbSet<PotentialStatus> PotentialStatuses { get; set; } = null!;
         public DbSet<PotentialStageChange> PotentialStageChanges { get; set; } = null!;
         public DbSet<CrmDiscussion> CrmDiscussions { get; set; } = null!;
+        public DbSet<CrmFollow> CrmFollows { get; set; } = null!;
+        public DbSet<CrmDiscussionMention> CrmDiscussionMentions { get; set; } = null!;
         public DbSet<CrmAttachment> CrmAttachments { get; set; } = null!;
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -689,6 +691,10 @@ namespace My.DAL.Data
                 .HasPrecision(18, 2);
 
             builder.Entity<Potential>()
+                .Property(p => p.ExpectedRevenue)
+                .HasPrecision(18, 2);
+
+            builder.Entity<Potential>()
                 .Property(p => p.ExpectedCloseDate)
                 .HasColumnType("date");
 
@@ -832,6 +838,42 @@ namespace My.DAL.Data
 
             builder.Entity<CrmDiscussion>()
                 .HasIndex(d => d.PotentialId);
+
+            builder.Entity<CrmDiscussion>()
+                .HasOne(d => d.Parent)
+                .WithMany()
+                .HasForeignKey(d => d.ParentCrmDiscussionId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<CrmDiscussionMention>().HasKey(m => new { m.CrmDiscussionId, m.UserId });
+
+            builder.Entity<CrmDiscussionMention>()
+                .Property(m => m.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            builder.Entity<CrmDiscussionMention>()
+                .HasOne(m => m.Discussion)
+                .WithMany(d => d.Mentions)
+                .HasForeignKey(m => m.CrmDiscussionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<CrmFollow>().HasKey(f => new { f.PotentialId, f.UserId });
+
+            builder.Entity<CrmFollow>()
+                .Property(f => f.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            builder.Entity<CrmFollow>()
+                .HasOne(f => f.Potential)
+                .WithMany(p => p.Follows)
+                .HasForeignKey(f => f.PotentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<UserSettings>()
+                .Property(s => s.CrmNotifyOnFollowedActivity)
+                .HasDefaultValue(true);
 
             builder.Entity<CrmAttachment>()
                 .Property(a => a.CrmAttachmentId)

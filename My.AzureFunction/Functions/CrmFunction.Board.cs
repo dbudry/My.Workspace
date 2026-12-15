@@ -40,7 +40,7 @@ public partial class CrmFunctions
             return new BadRequestObjectResult("Stage not found.");
 
         if (!CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId))
-            return new OkObjectResult(await LoadDetailAsync(potential.PotentialId));
+            return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
 
         var lostReasons = await LostReasonsAsync();
         var problem = CrmPickListRules.LostReasonProblem(stage.Outcome, dto!.LostReason, lostReasons);
@@ -54,6 +54,6 @@ public partial class CrmFunctions
 
         ApplyStageMove(potential, stage, dto.LostReason, lostReasons, previousName, userId, DateTimeOffset.UtcNow);
         await db.SaveChangesAsync();
-        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId));
+        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
     }
 }

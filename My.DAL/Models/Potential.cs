@@ -21,6 +21,11 @@ namespace My.DAL.Models
 
         public decimal? Amount { get; set; }
 
+        public decimal? ExpectedRevenue { get; set; }
+
+        /// <summary>True once a person has typed directly into Expected Revenue; it then stops auto-calculating.</summary>
+        public bool ExpectedRevenueIsManual { get; set; }
+
         /// <summary>What happens next on this potential. Blank when nobody has set it.</summary>
         [MaxLength(200)]
         public string? NextAction { get; set; }
@@ -75,5 +80,7 @@ namespace My.DAL.Models
         public ICollection<CrmDiscussion> Discussions { get; set; } = new List<CrmDiscussion>();
 
         public ICollection<CrmAttachment> Attachments { get; set; } = new List<CrmAttachment>();
+
+        public ICollection<CrmFollow> Follows { get; set; } = new List<CrmFollow>();
     }
 }

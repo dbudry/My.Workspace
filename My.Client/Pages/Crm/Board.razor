@@ -20,7 +20,7 @@
         @if (canEdit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       Href="crm/potential/new">New potential</MudButton>
+                       Href="@($"crm/potential/new?{PotentialReturnQuery}")">New potential</MudButton>
         }
     </Actions>
 </FilterBar>
@@ -45,8 +45,8 @@ else
             @foreach (var stage in stages)
             {
                 var totals = CrmBoardRules.Totals(items.Where(item => item.CrmStageId == stage.CrmStageId));
-                <MudPaper Outlined="true" Class="pa-2" Style="min-width:17rem; width:17rem; flex:0 0 17rem;">
-                    <MudText Typo="Typo.subtitle2" Color="@StageColor(stage.Outcome)">@stage.Name</MudText>
+                <MudPaper Outlined="true" Class="pa-2" Style="@($"min-width:17rem; width:17rem; flex:0 0 17rem; border-top:3px solid {CrmStageColorRules.Resolve(stage.ColorHex)};")">
+                    <MudText Typo="Typo.subtitle2">@stage.Name</MudText>
                     <MudText Typo="Typo.caption">
                         @totals.Count @(totals.Count == 1 ? "potential" : "potentials") · @totals.Total.ToString("C0") · @totals.Weighted.ToString("C0") weighted
                     </MudText>
@@ -57,7 +57,7 @@ else
         </ChildContent>
         <ItemRenderer>
             <MudPaper Outlined="true" Class="pa-2 mb-2">
-                <MudLink Href="@($"crm/potential/{context.PotentialId}")" Typo="Typo.subtitle2">@context.Name</MudLink>
+                <MudLink Href="@($"crm/potential/{context.PotentialId}?{PotentialReturnQuery}")" Typo="Typo.subtitle2" draggable="false">@context.Name</MudLink>
                 @if (!string.IsNullOrWhiteSpace(context.OrganizationName))
                 {
                     <MudText Typo="Typo.caption" Style="display:block;">@context.OrganizationName</MudText>
@@ -80,10 +80,11 @@ else
                         @context.NextAction@(context.NextActionDue.HasValue ? $" · {context.NextActionDue:yyyy-MM-dd}" : "")@(overdue ? " · overdue" : "")
                     </MudText>
                 }
-                @if (CrmStaleRules.IsStale(context.LastActivityAt, context.StageOutcome, DateTimeOffset.UtcNow, staleDays))
+                @{ var cardStaleDays = StaleDaysFor(context.CrmStageId); }
+                @if (CrmStaleRules.IsStale(context.LastActivityAt, context.StageOutcome, DateTimeOffset.UtcNow, cardStaleDays))
                 {
                     <MudChip T="string" Size="Size.Small" Color="Color.Warning" Class="mt-1"
-                             title="@($"No activity in {staleDays} days")">Stale</MudChip>
+                             title="@($"No activity in {cardStaleDays} days")">Stale</MudChip>
                 }
             </MudPaper>
         </ItemRenderer>

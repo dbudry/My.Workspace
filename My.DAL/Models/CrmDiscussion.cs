@@ -20,5 +20,14 @@ namespace My.DAL.Models
 
         [Required, MaxLength(500)]
         public string Message { get; set; } = null!;
+
+        /// <summary>Null = a top-level comment. Set = a reply; the parent must itself be top-level (one level only).</summary>
+        public string? ParentCrmDiscussionId { get; set; }
+        public CrmDiscussion? Parent { get; set; }
+
+        /// <summary>Flagged by the author as needing a look.</summary>
+        public bool NeedsAttention { get; set; }
+
+        public ICollection<CrmDiscussionMention> Mentions { get; set; } = new List<CrmDiscussionMention>();
     }
 }

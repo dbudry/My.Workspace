@@ -1,15 +1,20 @@
 using System.Security.Claims;
 using My.Functions;
 using My.Shared.Constants;
+using My.Shared.Rules;
 using Xunit;
 
 namespace My.Tests.Rules;
 
 /// <summary>
-/// Covers two guards in <c>CrmFunction.Actions.cs</c>/<c>CrmFunction.Report.cs</c> that had no
-/// tests: editing a contact needs Organizations Editor (CrmFunction.Actions.cs:154), and the
-/// dashboard's "today" query parameter is only trusted within a day of UTC
-/// (CrmFunction.Report.cs:183-189, exposed as <c>internal</c> for this test).
+/// Covers two guards that had no tests: editing a contact needs Organizations Editor
+/// (<see cref="CrmContactRules.CanEdit"/>, the same method <c>CrmFunction.Actions.cs</c> and
+/// <c>Potential.razor.cs</c> call, so a wrong answer out of this method is caught at both call
+/// sites — but removing the call to it from either site is not caught here, since this test
+/// calls the helper directly, not the function or the component; no HttpRequestData/
+/// ClaimsPrincipal test harness exists in this repo to close that gap), and the dashboard's
+/// "today" query parameter is only trusted within a day of UTC (<c>CrmFunction.Report.cs</c>,
+/// exposed as <c>internal</c> for this test).
 /// </summary>
 public class CrmContactEditGuardTests
 {
@@ -25,7 +30,7 @@ public class CrmContactEditGuardTests
     {
         var principal = Authenticated(Constants.Roles.Scoped(Constants.Roles.Editor, Constants.Scopes.Crm));
 
-        Assert.False(Constants.Roles.HasScopedAccess(principal, Constants.Scopes.Organizations, Constants.Roles.Editor));
+        Assert.False(CrmContactRules.CanEdit(principal));
     }
 
     [Fact]
@@ -35,8 +40,12 @@ public class CrmContactEditGuardTests
             Constants.Roles.Scoped(Constants.Roles.Editor, Constants.Scopes.Crm),
             Constants.Roles.Scoped(Constants.Roles.Editor, Constants.Scopes.Organizations));
 
-        Assert.True(Constants.Roles.HasScopedAccess(principal, Constants.Scopes.Organizations, Constants.Roles.Editor));
+        Assert.True(CrmContactRules.CanEdit(principal));
     }
+
+    [Fact]
+    public void An_unauthenticated_caller_cannot_edit_a_contact() =>
+        Assert.False(CrmContactRules.CanEdit(new ClaimsPrincipal(new ClaimsIdentity())));
 
     [Theory]
     [InlineData(null, false)]

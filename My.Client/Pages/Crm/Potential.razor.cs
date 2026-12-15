@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using MudBlazor;
+using My.Client.Components.Crm;
 using My.Client.Extensions;
 using My.Client.Services;
 using My.Shared.Constants;
@@ -30,11 +31,14 @@ public partial class Potential
 
     private bool IsNew => string.IsNullOrEmpty(PotentialId) || PotentialId == "new";
 
+    /// <summary>Where "Back" returns to: the CRM screen (Pipeline, Board, Dashboard widget) the user opened this potential from.</summary>
+    private string backTarget = CrmPotentialBackRules.Default;
+
     /// <summary>An archived potential is read-only until a Manager restores it. The server enforces the same.</summary>
     private bool canEdit => hasEditRole && !isArchived;
 
     /// <summary>Editing a contact's own record needs Organizations Editor, not just CRM Editor.</summary>
-    private bool canEditContact => canEdit && hasOrganizationsEditRole;
+    private bool canEditContact => canEdit && canEditContactRole;
 
     /// <summary>The contact the saved potential has. Only that contact can be edited from this page.</summary>
     private string? savedContactId;
@@ -45,15 +49,20 @@ public partial class Potential
     private bool loading = true;
     private bool saving;
     private bool hasEditRole;
-    private bool hasOrganizationsEditRole;
+    private bool canEditContactRole;
     private bool canPost;
     private bool canManage;
+    private bool isFollowing;
+    private bool followBusy;
     private bool isArchived;
     private string name = "";
     private string? description;
     private string? stageId;
     private int probability;
     private decimal? amount;
+    private decimal? expectedRevenue;
+    private bool expectedRevenueIsManual;
+    private bool autoCalculateEnabled = true;
     private DateTime? expectedClose;
     private DateTime? actualClose;
     private string? source;
@@ -62,7 +71,7 @@ public partial class Potential
     private List<string> lostReasons = new();
     private string? ownerUserId;
     private string? ownerName;
-    private List<CrmNotifyUserDto> crmUsers = new();
+    private List<CrmUserDto> crmUsers = new();
     private string? nextAction;
     private DateTime? nextActionDue;
     private string? organizationId;
@@ -91,6 +100,11 @@ public partial class Potential
     private string? statusStageId;
     private string? savedStageId;
     private string discussionMessage = "";
+    private bool discussionNeedsAttention;
+    private List<string> discussionMentionIds = new();
+    private MentionTextArea? discussionMentionTextArea;
+    private string? replyToDiscussionId;
+    private string? ReplyToAuthorName => discussions.FirstOrDefault(d => d.CrmDiscussionId == replyToDiscussionId)?.AuthorName;
     private List<CrmStageDto> stages = new();
     private List<CrmRelationshipTypeDto> relationshipTypes = new();
     private IReadOnlyList<string> contactTypes = ContactTypeRules.DefaultTypes;
@@ -102,15 +116,16 @@ public partial class Potential
     private List<CrmAttachmentDto> attachments = new();
     private readonly List<UploadCrmAttachmentDto> pendingFiles = new();
 
-    private string ExpectedRevenueText => CrmStageRules.ExpectedRevenue(amount, probability).ToString("C");
-
     private string Accept => string.Join(",", CrmAttachmentRules.AllowedExtensions);
 
     protected override async Task OnInitializedAsync()
     {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(Navigation.Uri).Query);
+        backTarget = CrmPotentialBackRules.Resolve(query["from"]);
+
         var user = (await AuthStateTask).User;
         hasEditRole = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Editor);
-        hasOrganizationsEditRole = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Organizations, Constants.Roles.Editor);
+        canEditContactRole = CrmContactRules.CanEdit(user);
         canPost = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.User);
         canManage = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Manager);
         contactTypes = await ContactTypeOptions.GetAsync(AppSettings);
@@ -118,8 +133,9 @@ public partial class Potential
         stages = await Crm.StagesAsync() ?? new();
         sources = await Crm.PickListAsync(Constants.API.Crm.Sources) ?? new();
         lostReasons = await Crm.PickListAsync(Constants.API.Crm.LostReasons) ?? new();
-        if (canManage && !IsNew)
-            crmUsers = await Crm.NotifyUsersAsync() ?? new();
+        autoCalculateEnabled = await Crm.AutoCalculateExpectedRevenueAsync();
+        if (canPost && !IsNew)
+            crmUsers = await Crm.CrmUsersAsync() ?? new();
         relationshipTypes = await Crm.RelationshipTypesAsync() ?? new();
         if (relationshipTypes.Count > 0
             && relationshipTypes.All(type => !string.Equals(type.Name, newRelationshipType, StringComparison.OrdinalIgnoreCase)))
@@ -137,11 +153,46 @@ public partial class Potential
                 statusStageId = first.CrmStageId;
             }
 
+            RecalculateExpectedRevenueIfAuto();
             loading = false;
             return;
         }
 
         await LoadAsync();
+    }
+
+    private void RecalculateExpectedRevenueIfAuto()
+    {
+        if (CrmExpectedRevenueRules.ShouldAutoCalculate(autoCalculateEnabled, expectedRevenueIsManual))
+            expectedRevenue = CrmStageRules.ExpectedRevenue(amount, probability);
+    }
+
+    private void OnProbabilityChanged(int value)
+    {
+        probability = value;
+        RecalculateExpectedRevenueIfAuto();
+    }
+
+    private void OnAmountChanged(decimal? value)
+    {
+        amount = value;
+        RecalculateExpectedRevenueIfAuto();
+    }
+
+    private void OnExpectedRevenueChanged(decimal? value)
+    {
+        expectedRevenue = value;
+        if (!expectedRevenueIsManual)
+        {
+            expectedRevenueIsManual = true;
+            Snackbar.Add("Expected Revenue is now manually set and won't auto-update from Amount or Probability.", Severity.Info);
+        }
+    }
+
+    private void ResetExpectedRevenueToAuto()
+    {
+        expectedRevenueIsManual = false;
+        RecalculateExpectedRevenueIfAuto();
     }
 
     private async Task LoadAsync()
@@ -162,6 +213,8 @@ public partial class Potential
             savedStageId = detail.CrmStageId;
             probability = detail.Probability;
             amount = detail.Amount;
+            expectedRevenue = detail.ExpectedRevenue;
+            expectedRevenueIsManual = detail.ExpectedRevenueIsManual;
             expectedClose = detail.ExpectedCloseDate;
             actualClose = detail.ActualCloseDate;
             nextAction = detail.NextAction;
@@ -176,6 +229,7 @@ public partial class Potential
             savedContactId = detail.ContactId;
             relationshipType = detail.RelationshipType ?? "";
             isArchived = detail.IsArchived;
+            isFollowing = detail.IsFollowing;
             createdByName = detail.CreatedByName;
             modifiedByName = detail.ModifiedByName;
             createdLabel = detail.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
@@ -185,6 +239,8 @@ public partial class Potential
             statuses = detail.Statuses;
             discussions = detail.Discussions;
             attachments = detail.Attachments;
+            if (discussions.Count > 0)
+                _ = Crm.MarkMentionsViewedAsync(PotentialId!);
             statusStageId = detail.CrmStageId;
             if (!string.IsNullOrEmpty(organizationId))
                 await LoadContactsAsync();
@@ -194,6 +250,8 @@ public partial class Potential
             loading = false;
         }
     }
+
+    private void GoBack() => Navigation.NavigateTo(backTarget);
 
     private IReadOnlyList<CrmActivityItem> ActivityItems =>
         CrmActivityRules.Build(createdAt, createdByName, stageChanges, statuses, discussions, attachments);
@@ -218,7 +276,10 @@ public partial class Potential
         statusStageId = value;
         var stage = stages.FirstOrDefault(item => item.CrmStageId == value);
         if (stage != null)
+        {
             probability = stage.DefaultProbability;
+            RecalculateExpectedRevenueIfAuto();
+        }
         if (!CrmStageRules.IsClosed(stage?.Outcome))
             actualClose = null;
         return Task.CompletedTask;
@@ -391,6 +452,8 @@ public partial class Potential
                     CrmStageId = stageId,
                     Probability = probability,
                     Amount = amount,
+                    ExpectedRevenue = expectedRevenue,
+                    ExpectedRevenueIsManual = expectedRevenueIsManual,
                     ExpectedCloseDate = expectedClose,
                     ActualCloseDate = actualClose,
                     NextAction = nextAction,
@@ -413,6 +476,8 @@ public partial class Potential
                     CrmStageId = stageId,
                     Probability = probability,
                     Amount = amount,
+                    ExpectedRevenue = expectedRevenue,
+                    ExpectedRevenueIsManual = expectedRevenueIsManual,
                     ExpectedCloseDate = expectedClose,
                     ActualCloseDate = actualClose,
                     NextAction = nextAction,
@@ -433,10 +498,12 @@ public partial class Potential
 
             var saved = await response.Content.ReadFromJsonAsync<PotentialDetailDto>();
             Snackbar.Add("Potential saved.", Severity.Success);
+            if (!string.IsNullOrWhiteSpace(saved?.EmailWarning))
+                Snackbar.Add("Saved, but one or more notification emails could not be sent.", Severity.Warning);
             if (IsNew && saved != null)
             {
                 await UploadPendingFilesAsync(saved.PotentialId);
-                Navigation.NavigateTo($"crm/potential/{saved.PotentialId}");
+                Navigation.NavigateTo($"crm/potential/{saved.PotentialId}?from={Uri.EscapeDataString(backTarget)}");
                 return;
             }
 
@@ -481,6 +548,9 @@ public partial class Potential
         savedStageId = detail.CrmStageId;
         actualClose = detail.ActualCloseDate;
         probability = detail.Probability;
+        amount = detail.Amount;
+        expectedRevenue = detail.ExpectedRevenue;
+        expectedRevenueIsManual = detail.ExpectedRevenueIsManual;
         relationshipType = detail.RelationshipType ?? relationshipType;
         createdLabel = detail.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
         modifiedLabel = detail.UpdatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
@@ -548,6 +618,32 @@ public partial class Potential
         }
     }
 
+    private async Task ToggleFollowAsync()
+    {
+        if (IsNew) return;
+        followBusy = true;
+        try
+        {
+            var next = !isFollowing;
+            var response = await Crm.SetFollowAsync(PotentialId!, next);
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await ReadMessage(response, "Couldn't update follow status."), Severity.Error);
+                return;
+            }
+
+            isFollowing = next;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.AddApiError(ex, "Couldn't update follow status.");
+        }
+        finally
+        {
+            followBusy = false;
+        }
+    }
+
     private async Task DeleteAsync()
     {
         if (IsNew) return;
@@ -569,7 +665,7 @@ public partial class Potential
                 return;
             }
 
-            Navigation.NavigateTo("crm");
+            Navigation.NavigateTo(backTarget);
         }
         catch (Exception ex)
         {
@@ -639,7 +735,10 @@ public partial class Potential
         {
             var response = await Crm.CreateDiscussionAsync(PotentialId!, new CreateCrmDiscussionDto
             {
-                Message = discussionMessage.Trim()
+                Message = discussionMessage.Trim(),
+                ParentCrmDiscussionId = replyToDiscussionId,
+                NeedsAttention = discussionNeedsAttention,
+                MentionedUserIds = discussionMentionIds
             });
             if (!response.IsSuccessStatusCode)
             {
@@ -650,12 +749,20 @@ public partial class Potential
             var created = await response.Content.ReadFromJsonAsync<CrmDiscussionDto>();
             if (created != null)
             {
-                discussions.Insert(0, created);
+                if (created.ParentCrmDiscussionId != null)
+                    discussions.Add(created);
+                else
+                    discussions.Insert(0, created);
                 if (!string.IsNullOrWhiteSpace(created.EmailWarning))
                     Snackbar.Add(created.EmailWarning, Severity.Warning);
             }
 
             discussionMessage = "";
+            discussionNeedsAttention = false;
+            discussionMentionIds = new();
+            if (discussionMentionTextArea != null)
+                await discussionMentionTextArea.ClearAsync();
+            replyToDiscussionId = null;
         }
         catch (Exception ex)
         {
@@ -667,16 +774,40 @@ public partial class Potential
         }
     }
 
+    private void StartReply(string discussionId)
+    {
+        replyToDiscussionId = discussionId;
+    }
+
+    private void CancelReply()
+    {
+        replyToDiscussionId = null;
+    }
+
+    private const int MaxAttachmentFilesPerSelection = 20;
+
     private async Task OnFileAsync(InputFileChangeEventArgs args)
     {
-        var file = args.File;
+        saving = true;
+        try
+        {
+            foreach (var file in args.GetMultipleFiles(MaxAttachmentFilesPerSelection))
+                await UploadOneFileAsync(file);
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task UploadOneFileAsync(IBrowserFile file)
+    {
         if (!CrmAttachmentRules.TryValidate(file.Name, (int)Math.Min(file.Size, int.MaxValue), out var error))
         {
-            Snackbar.Add(error ?? "That file can't be attached.", Severity.Warning);
+            Snackbar.Add($"{file.Name}: {error ?? "That file can't be attached."}", Severity.Warning);
             return;
         }
 
-        saving = true;
         try
         {
             await using var stream = file.OpenReadStream(CrmAttachmentRules.MaxBytes);
@@ -698,7 +829,7 @@ public partial class Potential
             var response = await Crm.UploadAttachmentAsync(PotentialId!, upload);
             if (!response.IsSuccessStatusCode)
             {
-                Snackbar.Add(await ReadMessage(response, "Couldn't upload the file."), Severity.Error);
+                Snackbar.Add(await ReadMessage(response, $"Couldn't upload {file.Name}."), Severity.Error);
                 return;
             }
 
@@ -708,11 +839,7 @@ public partial class Potential
         }
         catch (Exception ex)
         {
-            Snackbar.AddApiError(ex, "Couldn't upload the file.");
-        }
-        finally
-        {
-            saving = false;
+            Snackbar.AddApiError(ex, $"Couldn't upload {file.Name}.");
         }
     }
 
@@ -785,15 +912,13 @@ public partial class Potential
         statuses.Where(item => item.CrmStageId == stageId);
 
     private IEnumerable<CrmDiscussionDto> StageDiscussions =>
-        discussions.Where(item => item.CrmStageId == stageId);
+        discussions.Where(item => item.CrmStageId == stageId && item.ParentCrmDiscussionId == null);
+
+    private List<CrmDiscussionDto> RepliesTo(string discussionId) =>
+        discussions.Where(item => item.ParentCrmDiscussionId == discussionId)
+            .OrderBy(item => item.CreatedAt)
+            .ToList();
 
     private IEnumerable<CrmAttachmentDto> StageAttachments =>
         attachments.Where(item => item.CrmStageId == stageId);
-
-    private static Color StageColor(string outcome) => outcome switch
-    {
-        CrmStageRules.ClosedWon => Color.Success,
-        CrmStageRules.ClosedLost => Color.Error,
-        _ => Color.Info
-    };
 }

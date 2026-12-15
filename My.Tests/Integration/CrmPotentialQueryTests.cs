@@ -17,7 +17,6 @@ public class CrmPotentialQueryTests
     {
         await using var db = IntegrationTestConnection.NewContext();
         var now = DateTimeOffset.UtcNow;
-        var cutoff = CrmStaleRules.Cutoff(now);
 
         var stage = new CrmStage
         {
@@ -62,7 +61,7 @@ public class CrmPotentialQueryTests
 
             var staleIds = await db.Potentials.AsNoTracking()
                 .Where(p => ids.Contains(p.PotentialId))
-                .Where(CrmPotentialQueries.IsStale(cutoff))
+                .Where(CrmPotentialQueries.IsStale(now, CrmStaleRules.DefaultDays))
                 .Select(p => p.PotentialId)
                 .ToListAsync();
             Assert.Equal([quiet.PotentialId], staleIds);

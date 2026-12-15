@@ -26,11 +26,11 @@
     <Actions>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
                    Disabled="@(items.Count == 0)" OnClick="ExportAsync">Export CSV</MudButton>
-        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ViewKanban" Href="crm/board">Board view</MudButton>
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DynamicFeed" Href="crm/board">Board view</MudButton>
         @if (canEdit)
         {
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
-                       Href="crm/potential/new">New potential</MudButton>
+                       Href="@($"crm/potential/new?{PotentialReturnQuery}")">New potential</MudButton>
         }
     </Actions>
 </FilterBar>
@@ -98,7 +98,8 @@ else
             @foreach (var item in group.Items)
             {
                 var overdue = CrmNextActionRules.IsOverdue(item.NextActionDue, item.StageOutcome, DateTime.Today);
-                var stale = CrmStaleRules.IsStale(item.LastActivityAt, item.StageOutcome, DateTimeOffset.UtcNow, staleDays);
+                var effectiveStaleDays = StaleDaysFor(item.CrmStageId);
+                var stale = CrmStaleRules.IsStale(item.LastActivityAt, item.StageOutcome, DateTimeOffset.UtcNow, effectiveStaleDays);
                 <div class="crm-row" role="link" tabindex="0"
                      @onclick="@(() => Open(item))"
                      @onkeydown="@(e => OnRowKey(e, item))">
@@ -116,7 +117,7 @@ else
                             @if (stale)
                             {
                                 <MudChip T="string" Size="Size.Small" Color="Color.Warning"
-                                         title="@($"No activity in {staleDays} days")">Stale</MudChip>
+                                         title="@($"No activity in {effectiveStaleDays} days")">Stale</MudChip>
                             }
                             @if (overdue)
                             {
@@ -125,8 +126,10 @@ else
                         </div>
                         <MudText Typo="Typo.caption" Class="mud-text-secondary crm-line">@AccountLine(item)</MudText>
                     </div>
-                    <div class="crm-cell">
-                        <MudText Typo="Typo.body2" Class="crm-line">@item.StageName · @(item.Probability)%</MudText>
+                    <div class="crm-cell" style="@StageCellStyle(item.CrmStageId)">
+                        <MudText Typo="Typo.body2" Class="crm-line">
+                            @item.StageName · @(item.Probability)%
+                        </MudText>
                         <MudText Typo="Typo.caption" Class="mud-text-secondary crm-line">@(string.IsNullOrWhiteSpace(item.OwnerName) ? "No owner" : item.OwnerName)</MudText>
                     </div>
                     <div class="crm-cell">
