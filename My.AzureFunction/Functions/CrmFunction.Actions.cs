@@ -86,6 +86,7 @@ public partial class CrmFunctions
         var ids = dto.PotentialIds.Distinct(StringComparer.Ordinal).ToList();
         var potentials = await db.Potentials.Where(p => ids.Contains(p.PotentialId)).ToListAsync();
         var stageNames = await db.CrmStages.AsNoTracking().ToDictionaryAsync(s => s.CrmStageId, s => s.Name);
+        var autoCalculateEnabled = stage != null && await AutoCalculateEnabledAsync();
 
         var now = DateTimeOffset.UtcNow;
         var updated = 0;
@@ -95,10 +96,15 @@ public partial class CrmFunctions
                 continue;
 
             var changed = false;
-            if (stage != null && CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId))
+            if (stage != null && CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId)
+                && await BillingMoveProblemAsync(potential.PotentialId, stage) != null)
+            {
+                // Not ready for billing: leave this one where it is. It is counted as skipped.
+            }
+            else if (stage != null && CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId))
             {
                 ApplyStageMove(potential, stage, dto.LostReason, lostReasons,
-                    stageNames.GetValueOrDefault(potential.CrmStageId), userId, now);
+                    stageNames.GetValueOrDefault(potential.CrmStageId), userId, now, autoCalculateEnabled);
                 changed = true;
             }
 
@@ -189,10 +195,14 @@ public partial class CrmFunctions
         IReadOnlyList<string> lostReasons,
         string? previousStageName,
         string? userId,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool autoCalculateEnabled)
     {
         potential.CrmStageId = stage.CrmStageId;
         potential.Probability = stage.DefaultProbability;
+        potential.ExpectedRevenue = CrmStageRules.ResolveExpectedRevenue(
+            potential.ExpectedRevenue, potential.Amount, potential.Probability,
+            potential.ExpectedRevenueIsManual, autoCalculateEnabled);
         potential.LostReason = CrmPickListRules.ResolveLostReason(stage.Outcome, lostReason, lostReasons);
         potential.ActualCloseDate = CrmStageRules.ResolveActualCloseOnMove(stage.Outcome, potential.ActualCloseDate, now.UtcDateTime);
         potential.ModifiedByUserId = userId;

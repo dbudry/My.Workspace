@@ -67,7 +67,7 @@ public class CrmChangeNotifyRulesTests
 
         var change = Assert.Single(CrmChangeNotifyRules.BuildChanges(before, after));
 
-        Assert.Equal("Amount", change.Field);
+        Assert.Equal("Deal Amount", change.Field);
         Assert.Equal("$10,000", change.OldValue);
         Assert.Equal("$12,000", change.NewValue);
     }
@@ -93,7 +93,51 @@ public class CrmChangeNotifyRulesTests
 
         Assert.Equal(3, changes.Count);
         Assert.Contains(changes, c => c.Field == "Probability" && c.OldValue == "25%" && c.NewValue == "50%");
-        Assert.Contains(changes, c => c.Field == "Amount");
+        Assert.Contains(changes, c => c.Field == "Deal Amount");
         Assert.Contains(changes, c => c.Field == "Next Action" && c.NewValue == "Negotiate");
+    }
+
+    [Fact]
+    public void A_newly_assigned_owner_is_notified_but_not_in_the_general_batch()
+    {
+        var plan = CrmChangeNotifyRules.BuildRecipientPlan(
+            editorUserId: "editor", ownerUserId: "new-owner", previousOwnerUserId: "old-owner");
+
+        Assert.True(plan.NotifyNewOwner);
+        Assert.False(plan.NotifyOwnerInGeneralBatch);
+    }
+
+    [Fact]
+    public void An_unchanged_owner_is_only_in_the_general_batch()
+    {
+        var plan = CrmChangeNotifyRules.BuildRecipientPlan(
+            editorUserId: "editor", ownerUserId: "owner", previousOwnerUserId: "owner");
+
+        Assert.False(plan.NotifyNewOwner);
+        Assert.True(plan.NotifyOwnerInGeneralBatch);
+    }
+
+    [Fact]
+    public void The_editor_is_never_notified_about_their_own_edit()
+    {
+        var becameOwner = CrmChangeNotifyRules.BuildRecipientPlan(
+            editorUserId: "editor", ownerUserId: "editor", previousOwnerUserId: "old-owner");
+        var stayedOwner = CrmChangeNotifyRules.BuildRecipientPlan(
+            editorUserId: "editor", ownerUserId: "editor", previousOwnerUserId: "editor");
+
+        Assert.False(becameOwner.NotifyNewOwner);
+        Assert.False(becameOwner.NotifyOwnerInGeneralBatch);
+        Assert.False(stayedOwner.NotifyNewOwner);
+        Assert.False(stayedOwner.NotifyOwnerInGeneralBatch);
+    }
+
+    [Fact]
+    public void No_owner_means_no_owner_notification()
+    {
+        var plan = CrmChangeNotifyRules.BuildRecipientPlan(
+            editorUserId: "editor", ownerUserId: null, previousOwnerUserId: null);
+
+        Assert.False(plan.NotifyNewOwner);
+        Assert.False(plan.NotifyOwnerInGeneralBatch);
     }
 }

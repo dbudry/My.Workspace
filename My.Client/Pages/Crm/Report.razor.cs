@@ -16,6 +16,9 @@ public partial class Report
         public bool HighlightRow { get; set; }
         public string[]? VisibleColumns { get; set; }
         public string[]? ColumnOrder { get; set; }
+        public string? View { get; set; }
+        public string? CloseSort { get; set; }
+        public bool CloseSortDescending { get; set; }
     }
 
     private const string PrefsStorageKey = "crm.report.prefs";
@@ -27,8 +30,8 @@ public partial class Report
         ("description", "Description"),
         ("stage", "Stage"),
         ("probability", "Probability %"),
-        ("amount", "Amount"),
-        ("expectedRevenue", "Expected Revenue"),
+        ("amount", "Deal Amount"),
+        ("expectedRevenue", "Forecast Amount"),
         ("closingDate", "Closing Date"),
         ("status", "Status")
     ];
@@ -44,11 +47,28 @@ public partial class Report
     private HashSet<string> visibleColumns = AvailableColumns.Select(c => c.Key).ToHashSet();
     private List<string> columnOrder = AvailableColumns.Select(c => c.Key).ToList();
     private List<CrmStageDto> stages = new();
-    private string? stageFilter;
+    // Null is every stage. An empty list is none picked, so nothing shows and nothing is asked of the server.
+    private IReadOnlyCollection<string>? stageFilter;
+    private bool NoStagePicked => stageFilter is { Count: 0 };
+    private IReadOnlyList<string>? StageIds => stageFilter?.ToList();
+    private IReadOnlyList<(string Key, string Text)> StageOptions => stages.Select(stage => (stage.CrmStageId, stage.Name)).ToList();
     private string? search;
     private DateTime? fromDate;
     private DateTime? toDate;
     private bool exporting;
+    private string view = CrmCloseDateViewRules.ListView;
+    private bool CloseDatesView => view == CrmCloseDateViewRules.CloseDatesView;
+    private IReadOnlyList<CrmCloseDateBucket> closeBuckets = [];
+    private bool loadingBuckets;
+    // Close Dates view range: whole months. Starts as last month through next month.
+    private DateTime closeFrom = CrmCloseDateViewRules.Range(DateTime.Today).From;
+    private DateTime closeTo = CrmCloseDateViewRules.Range(DateTime.Today).To;
+    private string closeSort = CrmListViewRules.SortCloseDate;
+    private bool closeSortDescending;
+
+    private string CloseSortTitle =>
+        $"Sorted by {CrmCloseDateViewRules.SortOptions.First(option => option.Key == closeSort).Label.ToLowerInvariant()}, " +
+        (closeSortDescending ? "descending" : "ascending") + ". Choose it again to flip.";
 
     protected override async Task OnInitializedAsync()
     {
@@ -58,11 +78,20 @@ public partial class Report
         if (saved != null)
         {
             highlightRow = saved.HighlightRow;
+            view = CrmCloseDateViewRules.NormalizeView(saved.View);
+            closeSort = CrmCloseDateViewRules.NormalizeSort(saved.CloseSort);
+            closeSortDescending = saved.CloseSort != null && saved.CloseSortDescending;
             if (saved.VisibleColumns is { Length: > 0 })
                 visibleColumns = saved.VisibleColumns.ToHashSet();
             columnOrder = CrmReportColumnRules.NormalizeOrder(AvailableColumns.Select(c => c.Key).ToList(), saved.ColumnOrder);
         }
+
+        if (CloseDatesView)
+            await LoadBucketsAsync();
     }
+
+    // The server's own order is closing date, oldest first, so that header starts marked.
+    private static SortDirection InitialSort(string key) => key == "closingDate" ? SortDirection.Ascending : SortDirection.None;
 
     private bool IsColumnVisible(string key) => visibleColumns.Contains(key);
 
@@ -77,7 +106,10 @@ public partial class Report
         {
             HighlightRow = highlightRow,
             VisibleColumns = visibleColumns.ToArray(),
-            ColumnOrder = columnOrder.ToArray()
+            ColumnOrder = columnOrder.ToArray(),
+            View = view,
+            CloseSort = closeSort,
+            CloseSortDescending = closeSortDescending
         });
 
     private Task OnHighlightChangedAsync(bool value)
@@ -101,12 +133,17 @@ public partial class Report
 
     private async Task<TableData<CrmReportRowDto>> LoadServerData(TableState state, CancellationToken cancellationToken)
     {
+        if (NoStagePicked)
+            return new TableData<CrmReportRowDto> { Items = new List<CrmReportRowDto>(), TotalItems = 0 };
+
         var response = await Crm.ReportAsync(new ListQueryParameters
         {
             PageNumber = state.Page + 1,
             PageSize = state.PageSize,
-            Search = search
-        }, stageFilter, fromDate, toDate);
+            Search = search,
+            SortBy = string.IsNullOrEmpty(state.SortLabel) ? null : state.SortLabel,
+            SortDescending = state.SortDirection == SortDirection.Descending
+        }, StageIds, fromDate, toDate);
         return new TableData<CrmReportRowDto>
         {
             Items = response?.Items ?? new List<CrmReportRowDto>(),
@@ -114,26 +151,109 @@ public partial class Report
         };
     }
 
-    private async Task OnStageChanged(string? value)
+    private Task OnSearchChanged(string? value)
+    {
+        search = value;
+        return ReloadAsync();
+    }
+
+    private async Task OnStageChanged(IReadOnlyCollection<string>? value)
     {
         stageFilter = value;
         await ReloadAsync();
     }
 
-    private Task OnFromChanged(DateTime? value)
+    private Task OnRangeChanged((DateTime? From, DateTime? To) range)
     {
-        fromDate = value;
+        (fromDate, toDate) = range;
+        if (fromDate > toDate) (fromDate, toDate) = (toDate, fromDate);
         return ReloadAsync();
     }
 
-    private Task OnToChanged(DateTime? value)
+    // A half-made range (one end typed) is left as typed and loads nothing. Clearing both ends resets.
+    private Task OnCloseRangeChanged((DateTime? From, DateTime? To) range) =>
+        range.From == null && range.To == null ? ResetCloseRangeAsync()
+        : range.From == null || range.To == null ? Task.CompletedTask
+        : SetCloseRangeAsync(range.From.Value, range.To.Value);
+
+    private Task SetCloseRangeAsync(DateTime from, DateTime to)
     {
-        toDate = value;
-        return ReloadAsync();
+        (closeFrom, closeTo) = from <= to ? (from, to) : (to, from);
+        return LoadBucketsAsync();
+    }
+
+    private Task ResetCloseRangeAsync()
+    {
+        (closeFrom, closeTo) = CrmCloseDateViewRules.Range(DateTime.Today);
+        return LoadBucketsAsync();
+    }
+
+    // Same rule as the board: choosing the sort in use flips it, a new one starts in its natural direction.
+    private async Task OnCloseSortChosenAsync(string key)
+    {
+        if (closeSort == key)
+        {
+            closeSortDescending = !closeSortDescending;
+        }
+        else
+        {
+            closeSort = key;
+            closeSortDescending = CrmListViewRules.DefaultDescending(key);
+        }
+
+        await SavePrefsAsync();
+        await LoadBucketsAsync();
+    }
+
+    private async Task OnViewChangedAsync(string? value)
+    {
+        view = CrmCloseDateViewRules.NormalizeView(value);
+        await SavePrefsAsync();
+        if (CloseDatesView)
+            await LoadBucketsAsync();
+    }
+
+    private int bucketRequest;
+
+    private async Task LoadBucketsAsync()
+    {
+        var request = ++bucketRequest;
+        loadingBuckets = true;
+        try
+        {
+            var (from, to) = CrmCloseDateViewRules.NormalizeRange(closeFrom, closeTo);
+            closeFrom = from;
+            closeTo = to;
+            var loaded = NoStagePicked
+                ? new CrmReportLoadResult([], TooManyRows: false)
+                : await Crm.ReportAllAsync(search, StageIds, from, to);
+            if (request != bucketRequest)
+                return; // a newer load started while this one ran; its result wins
+            if (loaded.Items == null)
+            {
+                Snackbar.Add(
+                    loaded.TooManyRows ? "Too many rows match to show. Narrow the filter." : "Couldn't load the report. Try again.",
+                    Severity.Error);
+                return;
+            }
+
+            closeBuckets = CrmCloseDateViewRules.Buckets(loaded.Items, from, to, closeSort, closeSortDescending);
+        }
+        finally
+        {
+            if (request == bucketRequest)
+                loadingBuckets = false;
+        }
     }
 
     private async Task ReloadAsync()
     {
+        if (CloseDatesView)
+        {
+            await LoadBucketsAsync();
+            return;
+        }
+
         if (table == null) return;
         searching = true;
         try
@@ -146,6 +266,10 @@ public partial class Report
         }
     }
 
+    // An export covers what the page shows: the month range in Close Dates, the closing range in List.
+    private DateTime? ExportFrom => CloseDatesView ? CrmCloseDateViewRules.NormalizeRange(closeFrom, closeTo).From : fromDate;
+    private DateTime? ExportTo => CloseDatesView ? CrmCloseDateViewRules.NormalizeRange(closeFrom, closeTo).To : toDate;
+
     private static readonly (string Format, string ContentType)[] ExportContentTypes =
     [
         ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
@@ -154,6 +278,12 @@ public partial class Report
 
     private async Task ExportAsync(string format)
     {
+        if (NoStagePicked)
+        {
+            Snackbar.Add("No stages are picked, so there is nothing to export.", Severity.Warning);
+            return;
+        }
+
         exporting = true;
         try
         {
@@ -163,7 +293,7 @@ public partial class Report
                 return;
             }
 
-            var result = await Crm.ReportExportAsync(format, highlightRow, search, stageFilter, fromDate, toDate);
+            var result = await Crm.ReportExportAsync(format, highlightRow, search, StageIds, ExportFrom, ExportTo);
             if (result.Bytes == null)
             {
                 Snackbar.Add(result.Error ?? "Couldn't export the report.", Severity.Error);
@@ -186,7 +316,9 @@ public partial class Report
 
     private async Task ExportCsvAsync()
     {
-        var loaded = await Crm.ReportAllAsync(search, stageFilter, fromDate, toDate);
+        var loaded = NoStagePicked
+            ? new CrmReportLoadResult([], TooManyRows: false)
+            : await Crm.ReportAllAsync(search, StageIds, ExportFrom, ExportTo);
         if (loaded.Items == null)
         {
             Snackbar.Add(

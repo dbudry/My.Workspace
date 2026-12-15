@@ -108,11 +108,11 @@ else
                            Disabled="@busy" OnClick="SaveStaleDaysAsync">Save</MudButton>
             </SectionCard>
 
-            <SectionCard Title="Expected revenue" Class="mt-4">
+            <SectionCard Title="Forecast amount" Class="mt-4">
                 <MudSwitch T="bool" @bind-Value="autoCalculateExpectedRevenue" Color="Color.Primary" Disabled="@busy"
-                           Label="Auto-calculate Expected Revenue from Forecast Revenue x Probability" />
+                           Label="Auto-calculate Forecast Amount from Deal Amount x Probability" />
                 <MudText Typo="Typo.body2" Class="mb-2">
-                    Typing directly into a potential's Expected Revenue always takes over for that potential, whether this is on or off.
+                    Typing a different number into a potential's Forecast Amount always takes over for that potential, whether this is on or off.
                 </MudText>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-1"
                            Disabled="@busy" OnClick="SaveAutoCalculateAsync">Save</MudButton>
@@ -165,6 +165,9 @@ else
 
             <CrmPickListCard Title="Sources" Noun="source" Route="@Constants.API.Crm.Sources"
                              Help="Where a potential came from. Optional on each potential. A source in use cannot be removed." />
+
+            <CrmPickListCard Title="Invoicing methods" Noun="invoicing method" Route="@Constants.API.Crm.InvoicingMethods"
+                             Help="How a won potential is invoiced (for example email or portal). Required for billing readiness. A method in use cannot be removed." />
         </MudTabPanel>
     </MudTabs>
 }

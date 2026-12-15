@@ -11,27 +11,90 @@ public sealed record CrmListGroup(string Title, IReadOnlyList<PotentialListItemD
 public sealed class CrmViewPrefs
 {
     public string Sort { get; set; } = CrmListViewRules.SortNextAction;
+    /// <summary>True when the sort runs high to low (or late to early) instead of low to high.</summary>
+    public bool SortDescending { get; set; }
+    /// <summary>Rows per page on the list. One of <see cref="CrmPageSizeRules.Options"/>.</summary>
+    public int PageSize { get; set; } = CrmPageSizeRules.Default;
     public string Group { get; set; } = CrmListViewRules.GroupNone;
-    public string? StageId { get; set; }
-    /// <summary>An owner's user id, <see cref="CrmListViewRules.NoOwner"/> for unowned, or empty for everyone.</summary>
-    public string? OwnerId { get; set; }
-    public string? OrganizationId { get; set; }
+    /// <summary>
+    /// Picked stages. Null means nothing was chosen yet, so the default applies
+    /// (<see cref="CrmListViewRules.DefaultStageIds"/>). Empty means none are picked and nothing shows.
+    /// </summary>
+    public List<string>? StageIds { get; set; }
+    /// <summary>Picked owners (user ids). Null means everyone; an empty list means none are picked.</summary>
+    public List<string>? OwnerIds { get; set; }
+    /// <summary>Picked accounts. Null or empty means all accounts.</summary>
+    public List<string>? OrganizationIds { get; set; }
     public bool OverdueOnly { get; set; }
     public bool StaleOnly { get; set; }
     public bool MineOnly { get; set; }
     public bool FollowingOnly { get; set; }
     public bool IncludeArchived { get; set; }
+    /// <summary>Closing date range (actual close, else forecast close). Null on either end means open-ended.</summary>
+    /// <remarks>Not saved with the view: a range picked once would hide rows on later visits once its dates go stale.</remarks>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? ClosingFrom { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? ClosingTo { get; set; }
+
+    /// <summary>
+    /// Sorts by a field. Choosing the field already in use flips the direction. A different field starts in its
+    /// natural direction (<see cref="CrmListViewRules.DefaultDescending"/>).
+    /// </summary>
+    public void SortBy(string sortKey)
+    {
+        var key = CrmListViewRules.NormalizeSort(sortKey);
+        if (Sort == key)
+        {
+            SortDescending = !SortDescending;
+            return;
+        }
+
+        Sort = key;
+        SortDescending = CrmListViewRules.DefaultDescending(key);
+    }
 
     /// <summary>Fixes a saved value that is no longer valid (for example an old sort name).</summary>
     public CrmViewPrefs Normalize()
     {
         Sort = CrmListViewRules.NormalizeSort(Sort);
         Group = CrmListViewRules.NormalizeGroup(Group);
-        StageId = string.IsNullOrWhiteSpace(StageId) ? null : StageId;
-        OwnerId = string.IsNullOrWhiteSpace(OwnerId) ? null : OwnerId;
-        OrganizationId = string.IsNullOrWhiteSpace(OrganizationId) ? null : OrganizationId;
+        PageSize = CrmPageSizeRules.NormalizeChoice(PageSize);
+        StageIds = StageIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+        OwnerIds = CleanIds(OwnerIds);
+        OrganizationIds = CleanIds(OrganizationIds);
+        if (ClosingFrom > ClosingTo)
+            (ClosingFrom, ClosingTo) = (ClosingTo, ClosingFrom);
         return this;
     }
+
+    // Null is "all". An empty list is "none" and stays empty, so unchecking every box never turns into "all".
+    private static List<string>? CleanIds(List<string>? ids) =>
+        ids?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
+
+    /// <summary>
+    /// True when a menu has every box unchecked, so no potential can match. Pages must not ask the server then:
+    /// an empty filter on the wire means "no filter", which would show everything.
+    /// </summary>
+    public bool MatchesNothing =>
+        StageIds is { Count: 0 }
+        || OwnerIds is { Count: 0 }
+        || OrganizationIds is { Count: 0 };
+
+    /// <summary>The filter to send to the server for this view.</summary>
+    public CrmListFilter ToFilter(DateTime today) => new()
+    {
+        StageIds = StageIds,
+        OwnerIds = OwnerIds,
+        OrganizationIds = OrganizationIds,
+        Mine = MineOnly,
+        Stale = StaleOnly,
+        Following = FollowingOnly,
+        Overdue = OverdueOnly,
+        Today = today,
+        ClosingFrom = ClosingFrom?.Date,
+        ClosingTo = ClosingTo?.Date
+    };
 }
 
 /// <summary>
@@ -53,14 +116,11 @@ public static class CrmListViewRules
     public const string GroupOwner = "owner";
     public const string GroupStage = "stage";
 
-    /// <summary>Owner filter value that means "no owner".</summary>
-    public const string NoOwner = "none";
-
     public static readonly IReadOnlyList<(string Key, string Label)> SortOptions =
     [
         (SortNextAction, "Next action due"),
         (SortCloseDate, "Forecast close"),
-        (SortAmount, "Amount, high first"),
+        (SortAmount, "Amount"),
         (SortActivity, "Last activity"),
         (SortName, "Name"),
         (SortAccount, "Account"),
@@ -75,76 +135,36 @@ public static class CrmListViewRules
         (GroupStage, "Stage")
     ];
 
+    /// <summary>
+    /// The stages shown until the user picks otherwise: every stage except Closed Lost.
+    /// Listing the stages (instead of excluding an outcome) lets the Stage menu show them as plain checkboxes.
+    /// </summary>
+    public static List<string> DefaultStageIds(IEnumerable<(string StageId, string Outcome)> stages) =>
+        stages.Where(stage => stage.Outcome != CrmStageRules.ClosedLost)
+            .Select(stage => stage.StageId)
+            .ToList();
+
+    /// <summary>
+    /// The stages to use for a saved choice. Nothing saved, or a saved list whose stages were all deleted,
+    /// gives the default. An empty saved list stays empty (the user unchecked every stage).
+    /// </summary>
+    public static List<string> ResolveStageIds(
+        IReadOnlyList<string>? saved, IReadOnlyList<(string StageId, string Outcome)> stages)
+    {
+        if (saved == null)
+            return DefaultStageIds(stages);
+        var known = saved.Where(id => stages.Any(stage => stage.StageId == id)).ToList();
+        return known.Count == 0 && saved.Count > 0 ? DefaultStageIds(stages) : known;
+    }
+
+    /// <summary>Amount and last activity start with the biggest or latest first. Everything else starts low to high.</summary>
+    public static bool DefaultDescending(string? sortKey) => sortKey is SortAmount or SortActivity;
+
     public static string NormalizeSort(string? value) =>
         SortOptions.Any(option => option.Key == value) ? value! : SortNextAction;
 
     public static string NormalizeGroup(string? value) =>
         GroupOptions.Any(option => option.Key == value) ? value! : GroupNone;
-
-    /// <summary>Applies the owner, account and overdue choices. Stage, mine, stale, following and archived are server filters.</summary>
-    public static List<PotentialListItemDto> Filter(
-        IEnumerable<PotentialListItemDto> items,
-        CrmViewPrefs prefs,
-        DateTime today) =>
-        items.Where(item => MatchesOwner(item, prefs.OwnerId)
-                && (string.IsNullOrEmpty(prefs.OrganizationId) || item.OrganizationId == prefs.OrganizationId)
-                && (!prefs.OverdueOnly || CrmNextActionRules.IsOverdue(item.NextActionDue, item.StageOutcome, today)))
-            .ToList();
-
-    /// <summary>
-    /// Owner or account choices as id and name. Shows what the latest load returned plus the one the user
-    /// picked, so a switch that narrows the server result (Stale only, My potentials) does not wipe a
-    /// choice. <paramref name="known"/> remembers every name seen, across loads.
-    /// </summary>
-    public static List<KeyValuePair<string, string>> BuildChoices(
-        IEnumerable<KeyValuePair<string, string>> present,
-        IDictionary<string, string> known,
-        string? selectedId)
-    {
-        var presentIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var pair in present)
-        {
-            known[pair.Key] = pair.Value;
-            presentIds.Add(pair.Key);
-        }
-
-        return known
-            .Where(pair => presentIds.Contains(pair.Key) || pair.Key == selectedId)
-            .OrderBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    private static bool MatchesOwner(PotentialListItemDto item, string? ownerId)
-    {
-        if (string.IsNullOrEmpty(ownerId))
-            return true;
-        if (ownerId == NoOwner)
-            return string.IsNullOrEmpty(item.OwnerUserId);
-        return item.OwnerUserId == ownerId;
-    }
-
-    public static List<PotentialListItemDto> Sort(
-        IEnumerable<PotentialListItemDto> items,
-        string? sort,
-        IReadOnlyList<string> stageOrder)
-    {
-        var ordered = NormalizeSort(sort) switch
-        {
-            SortCloseDate => items.OrderBy(item => item.ExpectedCloseDate.HasValue ? 0 : 1)
-                .ThenBy(item => item.ExpectedCloseDate),
-            SortAmount => items.OrderBy(item => item.Amount.HasValue ? 0 : 1)
-                .ThenByDescending(item => item.Amount),
-            SortActivity => items.OrderByDescending(item => item.LastActivityAt.HasValue)
-                .ThenByDescending(item => item.LastActivityAt),
-            SortName => items.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase),
-            SortAccount => items.OrderBy(item => string.IsNullOrWhiteSpace(item.OrganizationName) ? 1 : 0)
-                .ThenBy(item => item.OrganizationName ?? "", StringComparer.OrdinalIgnoreCase),
-            SortStage => items.OrderBy(item => StageIndex(item, stageOrder)),
-            _ => items.OrderBy(item => item.NextActionDue.HasValue ? 0 : 1)
-                .ThenBy(item => item.NextActionDue)
-        };
-        return ordered.ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
-    }
 
     public static List<CrmListGroup> Group(
         IReadOnlyList<PotentialListItemDto> items,
@@ -157,7 +177,7 @@ public static class CrmListViewRules
 
         string Title(PotentialListItemDto item) => key switch
         {
-            GroupAccount => string.IsNullOrWhiteSpace(item.OrganizationName) ? "No account" : item.OrganizationName!,
+            GroupAccount => string.IsNullOrWhiteSpace(item.AccountName) ? "No account" : item.AccountName!,
             GroupOwner => string.IsNullOrWhiteSpace(item.OwnerName) ? "No owner" : item.OwnerName!,
             _ => item.StageName
         };

@@ -22,6 +22,18 @@ public class CrmBoardRulesTests
     }
 
     [Fact]
+    public void Totals_use_the_stored_forecast_so_a_manual_override_counts_like_it_does_elsewhere()
+    {
+        var totals = CrmBoardRules.Totals(
+        [
+            new PotentialListItemDto { Amount = 1000m, Probability = 50, ExpectedRevenue = 120m, ExpectedRevenueIsManual = true },
+            new PotentialListItemDto { Amount = 2000m, Probability = 25, ExpectedRevenue = null }
+        ]);
+
+        Assert.Equal(620m, totals.Weighted);
+    }
+
+    [Fact]
     public void Totals_of_an_empty_column_are_zero() =>
         Assert.Equal(new CrmBoardColumnTotals(0, 0m, 0m), CrmBoardRules.Totals([]));
 

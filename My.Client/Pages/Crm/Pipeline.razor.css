@@ -36,6 +36,15 @@
     text-transform: uppercase;
     color: var(--mud-palette-text-secondary);
     cursor: pointer;
+    white-space: nowrap;
+}
+
+.crm-sort-arrow {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 0.65rem;
+    line-height: 1;
+    vertical-align: middle;
 }
 
 .crm-head-btn:hover,
@@ -66,6 +75,26 @@
     padding: 8px 12px 4px;
     background: var(--mud-palette-background-gray);
     border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.crm-group-btn {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.crm-group-btn:hover,
+.crm-group-btn:focus-visible {
+    background: var(--mud-palette-action-default-hover);
 }
 
 .crm-cell {

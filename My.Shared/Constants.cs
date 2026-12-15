@@ -452,6 +452,8 @@ namespace My.Shared.Constants
             public const string CrmRelationshipTypes = "CrmRelationshipTypes";
             public const string CrmLostReasons = "CrmLostReasons";
             public const string CrmSources = "CrmSources";
+            /// <summary>JSON array of invoicing methods a CRM Manager offers on a potential's billing details.</summary>
+            public const string CrmInvoicingMethods = "CrmInvoicingMethods";
             /// <summary>When true, owners get a daily email about due and overdue next actions. Global Admin setting (App Settings, CRM). Default off.</summary>
             public const string CrmReminderEmailsEnabled = "CrmReminderEmailsEnabled";
             /// <summary>Days without activity before an open CRM potential is stale. CRM Manager setting. Default 14.</summary>
@@ -461,6 +463,8 @@ namespace My.Shared.Constants
             public const string CrmDriveParentFolderId = "CrmDriveParentFolderId";
             /// <summary>Are CRM users following potentials by default. Global Admin setting (App Settings, CRM). Default off.</summary>
             public const string CrmFollowSystemDefault = "CrmFollowSystemDefault";
+            /// <summary>When true, a CRM Manager may override billing readiness on a potential. Global Admin setting (App Settings, CRM). Default off.</summary>
+            public const string CrmBillingOverrideEnabled = "CrmBillingOverrideEnabled";
 
             /// <summary>Workspace display name shown in the UI (setup wizard / branding).</summary>
             public const string AppDisplayName = "App:DisplayName";
@@ -700,6 +704,9 @@ namespace My.Shared.Constants
             {
                 public const string Potentials = "crmpotentials";
 
+                /// <summary>GET: totals, per-stage totals and filter choices for the list/board filter. Literal route, separate from <c>crmpotentials/{id}</c>.</summary>
+                public const string ListSummary = "crmlistsummary";
+
                 public const string Stages = "crmstages";
 
                 public const string RelationshipTypes = "crmrelationshiptypes";
@@ -717,6 +724,15 @@ namespace My.Shared.Constants
                 public const string LostReasons = "crmlostreasons";
 
                 public const string Sources = "crmsources";
+
+                /// <summary>GET/PUT: the invoicing method list (CRM Manager edits it in CRM settings).</summary>
+                public const string InvoicingMethods = "crminvoicingmethods";
+
+                /// <summary>GET ?potentialIds=a,b: which potentials are ready for billing.</summary>
+                public const string BillingReadiness = "crmbillingreadiness";
+
+                /// <summary>Per potential: <c>crmpotentials/{id}/billing</c> (+ <c>/documents</c>, <c>/schedule</c>).</summary>
+                public static string Billing(string potentialId) => $"{Potentials}/{potentialId}/billing";
 
                 public const string Dashboard = "crmdashboard";
 

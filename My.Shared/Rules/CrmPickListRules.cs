@@ -16,10 +16,18 @@ public static class CrmPickListRules
     public static readonly IReadOnlyList<string> DefaultSources =
         ["Referral", "Existing customer", "Website", "Trade show", "Cold outreach", "Partner"];
 
+    /// <summary>Ways an invoice reaches the customer. Used until a Manager saves their own list.</summary>
+    public static readonly IReadOnlyList<string> DefaultInvoicingMethods =
+        ["Postal mail"];
+
+    /// <summary>Lists always read alphabetically, whatever order they were saved in.</summary>
+    public static List<string> Sort(IEnumerable<string> items) =>
+        items.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToList();
+
     public static IReadOnlyList<string> Parse(string? json, IReadOnlyList<string> defaults)
     {
         if (string.IsNullOrWhiteSpace(json))
-            return defaults;
+            return Sort(defaults);
 
         try
         {
@@ -28,15 +36,15 @@ public static class CrmPickListRules
                 .Where(item => item.Length > 0)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            return list.Count == 0 ? defaults : list;
+            return Sort(list.Count == 0 ? defaults : list);
         }
         catch (JsonException)
         {
-            return defaults;
+            return Sort(defaults);
         }
     }
 
-    public static string Serialize(IEnumerable<string> items) => JsonSerializer.Serialize(items);
+    public static string Serialize(IEnumerable<string> items) => JsonSerializer.Serialize(Sort(items));
 
     /// <summary>Trims each name. Does not drop blanks, so ValidateUpdate can report them.</summary>
     public static List<string> Clean(IEnumerable<string?> items) =>

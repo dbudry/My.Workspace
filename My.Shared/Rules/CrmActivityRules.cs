@@ -13,8 +13,6 @@ public static class CrmActivityRules
     public const string Discussion = "Discussion";
     public const string Attachment = "Attachment";
 
-    public const int PreviewLength = 120;
-
     public static IReadOnlyList<CrmActivityItem> Build(
         DateTimeOffset? createdAt,
         string? createdBy,
@@ -39,13 +37,13 @@ public static class CrmActivityRules
         items.AddRange(statuses.Select(status => new CrmActivityItem(
             status.CreatedAt,
             Status,
-            $"Status ({status.StageName}): {Preview(status.Body)}",
+            $"Status ({status.StageName}): {Clean(status.Body)}",
             status.CreatedByName)));
 
         items.AddRange(discussions.Select(note => new CrmActivityItem(
             note.CreatedAt,
             Discussion,
-            $"Discussion ({note.StageName}): {Preview(note.Message)}",
+            $"Discussion ({note.StageName}): {Clean(note.Message)}",
             note.AuthorName)));
 
         items.AddRange(attachments.Select(file => new CrmActivityItem(
@@ -57,9 +55,6 @@ public static class CrmActivityRules
         return items.OrderByDescending(item => item.At).ToList();
     }
 
-    public static string Preview(string? text)
-    {
-        var flat = (text ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
-        return flat.Length <= PreviewLength ? flat : flat[..(PreviewLength - 1)].TrimEnd() + "…";
-    }
+    /// <summary>The whole text, never cut. Line breaks stay so the page can show them.</summary>
+    public static string Clean(string? text) => (text ?? "").Replace("\r\n", "\n").Replace("\r", "\n").Trim();
 }

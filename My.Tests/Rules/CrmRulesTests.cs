@@ -40,6 +40,34 @@ public class CrmRulesTests
         Assert.Equal(0m, CrmStageRules.ExpectedRevenue(null, 50));
     }
 
+    [Theory]
+    [InlineData(1000, 10, 100)]
+    [InlineData(1000, 100, 1000)]
+    [InlineData(1000, 0, 0)]
+    [InlineData(2500.50, 5, 125.03)]
+    public void Expected_revenue_is_amount_times_probability_percent(double amount, int probability, double expected) =>
+        Assert.Equal((decimal)expected, CrmStageRules.ExpectedRevenue((decimal)amount, probability));
+
+    [Fact]
+    public void Effective_forecast_prefers_the_stored_value_and_falls_back_to_amount_times_probability()
+    {
+        Assert.Equal(75m, CrmStageRules.EffectiveForecast(1000m, 10, 75m));
+        Assert.Equal(0m, CrmStageRules.EffectiveForecast(1000m, 10, 0m));
+        Assert.Equal(100m, CrmStageRules.EffectiveForecast(1000m, 10, null));
+        Assert.Equal(0m, CrmStageRules.EffectiveForecast(null, 10, null));
+    }
+
+    [Fact]
+    public void Resolve_recomputes_unless_manual_or_auto_calculate_is_off()
+    {
+        // Auto on, not manual: the server ignores a stale client value.
+        Assert.Equal(100m, CrmStageRules.ResolveExpectedRevenue(999m, 1000m, 10, isManual: false, autoCalculateEnabled: true));
+        // Manual: the typed value is kept.
+        Assert.Equal(999m, CrmStageRules.ResolveExpectedRevenue(999m, 1000m, 10, isManual: true, autoCalculateEnabled: true));
+        // Auto off and not manual: the client value is kept.
+        Assert.Equal(999m, CrmStageRules.ResolveExpectedRevenue(999m, 1000m, 10, isManual: false, autoCalculateEnabled: false));
+    }
+
     [Fact]
     public void Closing_date_prefers_actual()
     {
@@ -121,26 +149,6 @@ public class CrmRulesTests
     }
 }
 
-public class CrmNotifyRecipientRulesTests
-{
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("not json")]
-    public void Parse_returns_nobody_when_unset_or_bad(string? json)
-    {
-        Assert.Empty(CrmNotifyRecipientRules.Parse(json));
-    }
-
-    [Fact]
-    public void Serialize_trims_dedupes_and_sorts()
-    {
-        var json = CrmNotifyRecipientRules.Serialize(["b", " a ", "b", "", null]);
-        Assert.Equal("[\"a\",\"b\"]", json);
-        Assert.Equal(["a", "b"], CrmNotifyRecipientRules.Parse(json));
-    }
-}
-
 public class CrmNextActionRulesTests
 {
     private static readonly DateTime Today = new(2026, 11, 11);
@@ -210,23 +218,23 @@ public class CrmPickListRulesTests
     [Fact]
     public void Blank_or_broken_json_falls_back_to_defaults()
     {
-        Assert.Equal(CrmPickListRules.DefaultSources, CrmPickListRules.Parse(null, CrmPickListRules.DefaultSources));
-        Assert.Equal(CrmPickListRules.DefaultSources, CrmPickListRules.Parse("not json", CrmPickListRules.DefaultSources));
-        Assert.Equal(CrmPickListRules.DefaultSources, CrmPickListRules.Parse("[]", CrmPickListRules.DefaultSources));
+        Assert.Equal(CrmPickListRules.Sort(CrmPickListRules.DefaultSources), CrmPickListRules.Parse(null, CrmPickListRules.DefaultSources));
+        Assert.Equal(CrmPickListRules.Sort(CrmPickListRules.DefaultSources), CrmPickListRules.Parse("not json", CrmPickListRules.DefaultSources));
+        Assert.Equal(CrmPickListRules.Sort(CrmPickListRules.DefaultSources), CrmPickListRules.Parse("[]", CrmPickListRules.DefaultSources));
     }
 
     [Fact]
     public void Parse_trims_and_drops_blank_and_duplicate_names()
     {
         var parsed = CrmPickListRules.Parse("""[" Price ","","price","No budget"]""", CrmPickListRules.DefaultLostReasons);
-        Assert.Equal(["Price", "No budget"], parsed);
+        Assert.Equal(["No budget", "Price"], parsed);
     }
 
     [Fact]
     public void Serialize_then_Parse_round_trips()
     {
         var json = CrmPickListRules.Serialize(Reasons);
-        Assert.Equal(Reasons, CrmPickListRules.Parse(json, CrmPickListRules.DefaultLostReasons));
+        Assert.Equal(["No budget", "Price"], CrmPickListRules.Parse(json, CrmPickListRules.DefaultLostReasons));
     }
 
     [Fact]
@@ -287,5 +295,27 @@ public class CrmPickListRulesTests
         Assert.Null(CrmPickListRules.SourceProblem(null, CrmPickListRules.DefaultSources));
         Assert.Null(CrmPickListRules.SourceProblem("referral", CrmPickListRules.DefaultSources));
         Assert.NotNull(CrmPickListRules.SourceProblem("Billboard", CrmPickListRules.DefaultSources));
+    }
+
+    [Fact]
+    public void Pick_lists_read_alphabetically_and_invoicing_methods_have_defaults()
+    {
+        Assert.Equal(["a", "B", "c"], CrmPickListRules.Parse("[\"c\",\"a\",\"B\"]", []));
+        Assert.Equal(CrmPickListRules.DefaultSources.OrderBy(x => x, StringComparer.OrdinalIgnoreCase), CrmPickListRules.Parse(null, CrmPickListRules.DefaultSources));
+        Assert.Equal(["Postal mail"], CrmPickListRules.Parse(null, CrmPickListRules.DefaultInvoicingMethods));
+        Assert.Equal("[\"a\",\"b\"]", CrmPickListRules.Serialize(["b", "a"]));
+    }
+
+    [Fact]
+    public void Relationship_types_list_added_types_first_and_built_in_types_last_each_alphabetical()
+    {
+        var ordered = CrmRelationshipTypeRules.Order(
+        [
+            new("Decision Maker", ""), new("Zed", ""), new("Ann", "")
+        ]);
+
+        Assert.Equal(["Ann", "Zed", "Decision Maker"], ordered.Select(type => type.Name));
+        Assert.Equal(["Assessor", "Influencer", "Decision Maker"],
+            CrmRelationshipTypeRules.Defaults.Select(type => type.Name));
     }
 }

@@ -19,6 +19,13 @@ public static class CrmPotentialQueries
             && !p.Discussions.Any(note => note.CreatedAt >= now.AddDays(-(double)(p.Stage!.StaleDaysOverride ?? moduleDefaultDays)))
             && !p.Attachments.Any(file => file.UploadedAt >= now.AddDays(-(double)(p.Stage!.StaleDaysOverride ?? moduleDefaultDays)));
 
+    /// <summary>
+    /// An open potential whose next action is due before <paramref name="today"/>.
+    /// Matches <see cref="CrmNextActionRules.IsOverdue"/> (Open is the only outcome that is not closed).
+    /// </summary>
+    public static Expression<Func<Potential, bool>> IsOverdue(DateTime today) =>
+        p => p.NextActionDue != null && p.NextActionDue < today && p.Stage!.Outcome == CrmStageRules.Open;
+
     /// <summary>A potential currently in the given stage. One definition for the outcome-change guard and its test.</summary>
     public static Expression<Func<Potential, bool>> InStage(string stageId) =>
         p => p.CrmStageId == stageId;

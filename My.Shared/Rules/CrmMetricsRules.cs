@@ -31,7 +31,7 @@ public static class CrmMetricsRules
         var lost = 0;
         foreach (var potential in potentials)
         {
-            if (potential.Outcome == CrmStageRules.ClosedWon) won++;
+            if (CrmStageRules.IsWonLike(potential.Outcome)) won++;
             else if (potential.Outcome == CrmStageRules.ClosedLost) lost++;
         }
 
@@ -42,7 +42,7 @@ public static class CrmMetricsRules
     public static decimal? AverageDaysToClose(IEnumerable<CrmMetricPotential> potentials)
     {
         var days = potentials
-            .Where(potential => potential.Outcome == CrmStageRules.ClosedWon && potential.ActualClose.HasValue)
+            .Where(potential => CrmStageRules.IsWonLike(potential.Outcome) && potential.ActualClose.HasValue)
             .Select(potential => Math.Max(0, (potential.ActualClose!.Value.Date - potential.CreatedAt.Date).Days))
             .ToList();
         return days.Count == 0 ? null : Math.Round((decimal)days.Average(), 1, MidpointRounding.AwayFromZero);

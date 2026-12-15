@@ -79,17 +79,60 @@ public class CrmFollowSettingsDto
     public bool SystemDefault { get; set; }
 }
 
+public class CrmContactRefDto
+{
+    public string ContactId { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Email { get; set; }
+    public string? PhoneNumber { get; set; }
+}
+
+/// <summary>Count and money totals for one set of potentials.</summary>
+public class CrmListTotalsDto
+{
+    public int Count { get; set; }
+    public decimal Total { get; set; }
+    public decimal Weighted { get; set; }
+}
+
+public class CrmStageTotalsDto : CrmListTotalsDto
+{
+    public string CrmStageId { get; set; } = "";
+}
+
+public class CrmListChoiceDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+}
+
+/// <summary>What the list and board show above the rows: totals for the whole filter, plus the owner and account pickers.</summary>
+public class CrmListSummaryDto : CrmListTotalsDto
+{
+    public List<CrmStageTotalsDto> Stages { get; set; } = [];
+    /// <summary>Every owner with a potential, regardless of the current filter, so a picker never loses a choice.</summary>
+    public List<CrmListChoiceDto> Owners { get; set; } = [];
+    public List<CrmListChoiceDto> Organizations { get; set; } = [];
+}
+
 public class PotentialListItemDto
 {
     public string PotentialId { get; set; } = "";
     public string Name { get; set; } = "";
     public string? OrganizationId { get; set; }
     public string? OrganizationName { get; set; }
+    /// <summary>The department inside the organization, when the account is one.</summary>
+    public string? DepartmentId { get; set; }
+    public string? DepartmentName { get; set; }
+    /// <summary>What the list, board and report show: the organization, or "Organization - Department".</summary>
+    public string? AccountName { get; set; }
     public string? ContactId { get; set; }
     public string? ContactName { get; set; }
     public string CrmStageId { get; set; } = "";
     public string StageName { get; set; } = "";
     public string StageOutcome { get; set; } = "";
+    /// <summary>The stage's position in the pipeline. The server sorts and groups by it.</summary>
+    public int StageSortOrder { get; set; }
     public int Probability { get; set; }
     public decimal? Amount { get; set; }
     public decimal? ExpectedRevenue { get; set; }
@@ -122,6 +165,8 @@ public class PotentialDetailDto : PotentialListItemDto
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? ActualCloseDate { get; set; }
     public string? RelationshipType { get; set; }
+    /// <summary>Contacts besides the main one, in display order. Filled on the detail response only.</summary>
+    public List<CrmContactRefDto> AdditionalContacts { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     /// <summary>Stage moves, newest first. Filled on the detail response only.</summary>
@@ -152,7 +197,11 @@ public class CreatePotentialDto
     [JsonConverter(typeof(NullableCalendarDateJsonConverter))]
     public DateTime? NextActionDue { get; set; }
     public string? OrganizationId { get; set; }
+    /// <summary>Optional. Must be a department of <see cref="OrganizationId"/>.</summary>
+    public string? DepartmentId { get; set; }
     public string? ContactId { get; set; }
+    /// <summary>Other contacts on the potential besides <see cref="ContactId"/>, in display order. They must belong to the same organization.</summary>
+    public List<string> AdditionalContactIds { get; set; } = new();
     /// <summary>Null leaves the contact's type unchanged. Blank clears it.</summary>
     public string? RelationshipType { get; set; }
     /// <summary>Optional. Must be a name from the Sources list.</summary>

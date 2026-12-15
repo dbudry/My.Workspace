@@ -24,6 +24,12 @@ public static class CrmStageColorRules
     public static string Resolve(string? colorHex) =>
         string.IsNullOrEmpty(colorHex) ? FallbackGray : colorHex;
 
+    private static (int R, int G, int B) ParseRgb(string? colorHex)
+    {
+        var hex = Resolve(colorHex).TrimStart('#');
+        return (Convert.ToInt32(hex[..2], 16), Convert.ToInt32(hex[2..4], 16), Convert.ToInt32(hex[4..6], 16));
+    }
+
     /// <summary>
     /// Black or white, whichever reads better as text painted directly on top of
     /// <paramref name="colorHex"/> (e.g. a filled/selected stage chip) — unlike <see cref="TintText"/>,
@@ -32,10 +38,7 @@ public static class CrmStageColorRules
     /// </summary>
     public static string ContrastText(string? colorHex)
     {
-        var hex = Resolve(colorHex).TrimStart('#');
-        var r = Convert.ToInt32(hex[..2], 16);
-        var g = Convert.ToInt32(hex[2..4], 16);
-        var b = Convert.ToInt32(hex[4..6], 16);
+        var (r, g, b) = ParseRgb(colorHex);
         var luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
         return luminance > 0.6 ? "#000000" : "#ffffff";
     }
@@ -56,10 +59,7 @@ public static class CrmStageColorRules
     /// </summary>
     public static string Tint(string? colorHex, double whiteBlend = 0.70)
     {
-        var hex = Resolve(colorHex).TrimStart('#');
-        var r = Convert.ToInt32(hex[..2], 16);
-        var g = Convert.ToInt32(hex[2..4], 16);
-        var b = Convert.ToInt32(hex[4..6], 16);
+        var (r, g, b) = ParseRgb(colorHex);
         int Mix(int channel) => (int)Math.Round(channel * (1 - whiteBlend) + 255 * whiteBlend);
         return $"#{Mix(r):X2}{Mix(g):X2}{Mix(b):X2}";
     }

@@ -12,8 +12,8 @@
         <MudTextField T="string" Value="search" ValueChanged="OnSearchChanged" Label="Search" Variant="Variant.Outlined"
                       Margin="Margin.Dense" Immediate="true" DebounceInterval="300"
                       Style="flex:1 1 auto; width:16rem; min-width:12rem;" />
-        <CrmViewControls Prefs="prefs" Owners="owners" Accounts="accounts"
-                         OnServerChanged="OnServerChangedAsync" OnViewChanged="OnViewChangedAsync" />
+        <CrmViewControls Prefs="prefs" Stages="stageOptions" Owners="owners" Accounts="accounts"
+                         OnChanged="OnChangedAsync" />
     </ChildContent>
     <Actions>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ViewList" Href="crm">List view</MudButton>
@@ -33,34 +33,48 @@ else
 {
     @if (canEdit)
     {
-        <MudText Typo="Typo.caption" Class="mb-2">Drag a card to another stage to move it. Probability follows the new stage. Sort by orders the cards inside each column.</MudText>
+        <MudText Typo="Typo.caption" Class="mb-2">Drag a card to another stage to move it. Probability follows the new stage. The sort icon orders the cards inside each column. Stage picks which columns appear.</MudText>
     }
     <MudDropContainer T="PotentialListItemDto" @ref="container" Items="items"
                       ItemsSelector="InStage"
                       ItemDropped="OnItemDroppedAsync"
                       CanDrop="CanDropHere"
-                      Class="d-flex flex-row"
-                      Style="gap:12px; overflow-x:auto; align-items:flex-start; padding-bottom:8px;">
+                      Class="d-flex flex-row crm-board"
+                      Style="gap:12px; overflow:auto; align-items:flex-start; padding-bottom:8px; max-height:calc(100vh - 26rem); min-height:20rem;">
         <ChildContent>
-            @foreach (var stage in stages)
+            @foreach (var stage in VisibleStages)
             {
-                var totals = CrmBoardRules.Totals(items.Where(item => item.CrmStageId == stage.CrmStageId));
+                var totals = TotalsFor(stage.CrmStageId);
                 <MudPaper Outlined="true" Class="pa-2" Style="@($"min-width:17rem; width:17rem; flex:0 0 17rem; border-top:3px solid {CrmStageColorRules.Resolve(stage.ColorHex)};")">
                     <MudText Typo="Typo.subtitle2">@stage.Name</MudText>
                     <MudText Typo="Typo.caption">
                         @totals.Count @(totals.Count == 1 ? "potential" : "potentials") · @totals.Total.ToString("C0") · @totals.Weighted.ToString("C0") weighted
                     </MudText>
+                    @if (totals.Count == 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                            No potentials here with the current filters.
+                        </MudText>
+                    }
                     <MudDropZone T="PotentialListItemDto" Identifier="@stage.CrmStageId" Class="mt-2"
                                  Style="min-height:6rem;" AllowReorder="false" />
+                    @if (LoadedFor(stage.CrmStageId) < totals.Count)
+                    {
+                        <MudButton Size="Size.Small" Class="mt-1" FullWidth="true"
+                                   Disabled="@loadingColumns.Contains(stage.CrmStageId)"
+                                   OnClick="@(() => ShowMoreAsync(stage))">
+                            Show more (@(totals.Count - LoadedFor(stage.CrmStageId)) left)
+                        </MudButton>
+                    }
                 </MudPaper>
             }
         </ChildContent>
         <ItemRenderer>
             <MudPaper Outlined="true" Class="pa-2 mb-2">
                 <MudLink Href="@($"crm/potential/{context.PotentialId}?{PotentialReturnQuery}")" Typo="Typo.subtitle2" draggable="false">@context.Name</MudLink>
-                @if (!string.IsNullOrWhiteSpace(context.OrganizationName))
+                @if (!string.IsNullOrWhiteSpace(context.AccountName))
                 {
-                    <MudText Typo="Typo.caption" Style="display:block;">@context.OrganizationName</MudText>
+                    <MudText Typo="Typo.caption" Style="display:block;">@context.AccountName</MudText>
                 }
                 <MudText Typo="Typo.body2">@(context.Amount?.ToString("C0") ?? "No amount") · @(context.Probability)%</MudText>
                 @if (!string.IsNullOrWhiteSpace(context.OwnerName))

@@ -1,3 +1,4 @@
+using My.Shared.Dtos.Billing;
 using My.Shared.Rules;
 using System.Net.Http.Json;
 using My.Shared.Constants;
@@ -19,44 +20,46 @@ public class CrmService
 
     public async Task<PagedResponse<PotentialListItemDto>?> ListAsync(
         ListQueryParameters query,
-        string? stage = null,
-        string? organizationId = null,
-        bool mineOnly = false,
-        bool staleOnly = false,
-        bool followingOnly = false)
+        CrmListFilter? filter = null)
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         var path = ListQueryUrlBuilder.Build(
-            Constants.API.Crm.Potentials,
-            query,
-            ("stage", stage),
-            ("organizationId", organizationId),
-            ("mine", mineOnly ? "true" : null),
-            ("stale", staleOnly ? "true" : null),
-            ("following", followingOnly ? "true" : null));
+            Constants.API.Crm.Potentials, query, (filter ?? new CrmListFilter()).ToQuery().ToArray());
         var response = await client.GetAsync(path);
         if (!response.IsSuccessStatusCode)
             return null;
         return await response.Content.ReadFromJsonAsync<PagedResponse<PotentialListItemDto>>();
     }
 
+    /// <summary>Totals for the whole filter, per-stage totals, and the owner and account choices.</summary>
+    public async Task<CrmListSummaryDto?> ListSummaryAsync(ListQueryParameters query, CrmListFilter? filter = null)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var path = ListQueryUrlBuilder.Build(
+            Constants.API.Crm.ListSummary, query, (filter ?? new CrmListFilter()).ToQuery().ToArray());
+        var response = await client.GetAsync(path);
+        if (!response.IsSuccessStatusCode)
+            return null;
+        return await response.Content.ReadFromJsonAsync<CrmListSummaryDto>();
+    }
+
     /// <summary>10,000 rows at the max page size. Far more than this CRM has, so hitting it means something is wrong.</summary>
     public const int MaxPages = 200;
 
     /// <summary>
-    /// Every potential that matches, read page by page. The list and the board filter, sort and total
-    /// in the browser, so they need the whole set, not the first page. <see cref="CrmListLoadResult.Items"/>
-    /// is null when any page request fails, or when the set does not end within <see cref="MaxPages"/>
-    /// pages, so a partial list is never shown or exported as if it were complete; a caller tells the
-    /// two failures apart with <see cref="CrmListLoadResult.TooManyRows"/>, since a retry cannot fix the second.
+    /// Every potential that matches, read page by page. Only the CSV export needs the whole set; the list and
+    /// board page through the server. <see cref="CrmListLoadResult.Items"/> is null when any page request
+    /// fails, or when the set does not end within <see cref="MaxPages"/> pages, so a partial file is never
+    /// exported as if it were complete; a caller tells the two failures apart with
+    /// <see cref="CrmListLoadResult.TooManyRows"/>, since a retry cannot fix the second.
     /// </summary>
     public async Task<CrmListLoadResult> ListAllAsync(
         string? search,
         bool includeArchived,
-        string? stage = null,
-        bool mineOnly = false,
-        bool staleOnly = false,
-        bool followingOnly = false)
+        CrmListFilter? filter = null,
+        string? sortBy = null,
+        string? groupBy = null,
+        bool sortDescending = false)
     {
         var all = new List<PotentialListItemDto>();
         for (var page = 1; page <= MaxPages; page++)
@@ -67,12 +70,12 @@ public class CrmService
                     PageNumber = page,
                     PageSize = ListQueryParameters.MaxPageSize,
                     Search = search,
-                    IncludeArchived = includeArchived
+                    IncludeArchived = includeArchived,
+                    SortBy = sortBy,
+                    SortDescending = sortDescending,
+                    GroupBy = groupBy
                 },
-                stage,
-                mineOnly: mineOnly,
-                staleOnly: staleOnly,
-                followingOnly: followingOnly);
+                filter);
             if (response == null)
                 return new CrmListLoadResult(null, TooManyRows: false);
             all.AddRange(response.Items ?? []);
@@ -295,7 +298,7 @@ public class CrmService
 
     public async Task<PagedResponse<CrmReportRowDto>?> ReportAsync(
         ListQueryParameters query,
-        string? stage,
+        IReadOnlyList<string>? stages,
         DateTime? from,
         DateTime? to)
     {
@@ -303,7 +306,7 @@ public class CrmService
         var path = ListQueryUrlBuilder.Build(
             Constants.API.Crm.Report,
             query,
-            ("stage", stage),
+            ("stage", stages is { Count: > 0 } ? string.Join(',', stages) : null),
             ("from", from?.ToString("yyyy-MM-dd")),
             ("to", to?.ToString("yyyy-MM-dd")));
         var response = await client.GetAsync(path);
@@ -313,14 +316,14 @@ public class CrmService
     }
 
     /// <summary>Every report row that matches, read page by page, for CSV export. See <see cref="ListAllAsync"/>.</summary>
-    public async Task<CrmReportLoadResult> ReportAllAsync(string? search, string? stage, DateTime? from, DateTime? to)
+    public async Task<CrmReportLoadResult> ReportAllAsync(string? search, IReadOnlyList<string>? stages, DateTime? from, DateTime? to)
     {
         var all = new List<CrmReportRowDto>();
         for (var page = 1; page <= MaxPages; page++)
         {
             var response = await ReportAsync(
                 new ListQueryParameters { PageNumber = page, PageSize = ListQueryParameters.MaxPageSize, Search = search },
-                stage, from, to);
+                stages, from, to);
             if (response == null)
                 return new CrmReportLoadResult(null, TooManyRows: false);
             all.AddRange(response.Items ?? []);
@@ -337,13 +340,13 @@ public class CrmService
     /// column set all three export formats use).
     /// </summary>
     public async Task<CrmReportFileExportResult> ReportExportAsync(
-        string format, bool highlightRows, string? search, string? stage, DateTime? from, DateTime? to)
+        string format, bool highlightRows, string? search, IReadOnlyList<string>? stages, DateTime? from, DateTime? to)
     {
         var client = clientFactory.CreateClient(Constants.API.ClientName);
         var parts = new List<string> { $"format={Uri.EscapeDataString(format)}" };
         if (highlightRows) parts.Add("highlight=true");
         if (!string.IsNullOrWhiteSpace(search)) parts.Add($"search={Uri.EscapeDataString(search.Trim())}");
-        if (!string.IsNullOrWhiteSpace(stage)) parts.Add($"stage={Uri.EscapeDataString(stage)}");
+        if (stages is { Count: > 0 }) parts.Add($"stage={Uri.EscapeDataString(string.Join(',', stages))}");
         if (from != null) parts.Add($"from={from:yyyy-MM-dd}");
         if (to != null) parts.Add($"to={to:yyyy-MM-dd}");
 
@@ -400,6 +403,67 @@ public class CrmService
         if (!response.IsSuccessStatusCode)
             return null;
         return await response.Content.ReadFromJsonAsync<CrmAttachmentContentDto>();
+    }
+
+    // ---- Billing ----
+
+    public async Task<BillingDto?> GetBillingAsync(string potentialId)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync(Constants.API.Crm.Billing(potentialId));
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<BillingDto>() : null;
+    }
+
+    public Task<HttpResponseMessage> SaveBillingAsync(string potentialId, SaveBillingProfileDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync(Constants.API.Crm.Billing(potentialId), dto);
+    }
+
+    public Task<HttpResponseMessage> DeleteBillingAsync(string potentialId)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.DeleteAsync(Constants.API.Crm.Billing(potentialId));
+    }
+
+    public Task<HttpResponseMessage> SaveBillingOverrideAsync(string potentialId, SaveBillingOverrideDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync($"{Constants.API.Crm.Billing(potentialId)}/override", dto);
+    }
+
+    public Task<HttpResponseMessage> UploadBillingDocumentAsync(string potentialId, UploadBillingDocumentDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PostAsJsonAsync($"{Constants.API.Crm.Billing(potentialId)}/documents", dto);
+    }
+
+    public Task<HttpResponseMessage> DeleteBillingDocumentAsync(string potentialId, string documentId)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.DeleteAsync($"{Constants.API.Crm.Billing(potentialId)}/documents/{documentId}");
+    }
+
+    public async Task<CrmAttachmentContentDto?> DownloadBillingDocumentAsync(string potentialId, string documentId)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync($"{Constants.API.Crm.Billing(potentialId)}/documents/{documentId}");
+        return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<CrmAttachmentContentDto>() : null;
+    }
+
+    public Task<HttpResponseMessage> SaveBillingScheduleAsync(string potentialId, SaveBillingScheduleDto dto)
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        return client.PutAsJsonAsync($"{Constants.API.Crm.Billing(potentialId)}/schedule", dto);
+    }
+
+    public async Task<List<string>> InvoicingMethodsAsync()
+    {
+        var client = clientFactory.CreateClient(Constants.API.ClientName);
+        var response = await client.GetAsync(Constants.API.Crm.InvoicingMethods);
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync<List<string>>() ?? []
+            : [];
     }
 }
 

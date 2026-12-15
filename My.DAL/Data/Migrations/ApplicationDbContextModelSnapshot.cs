@@ -609,6 +609,148 @@ namespace My.DAL.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("My.DAL.Models.BillingDocument", b =>
+                {
+                    b.Property<string>("BillingDocumentId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("BillingProfileId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DriveFileId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("IsSigned")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("SizeBytes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UploadedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("BillingDocumentId");
+
+                    b.HasIndex("BillingProfileId");
+
+                    b.ToTable("BillingDocuments");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.BillingProfile", b =>
+                {
+                    b.Property<string>("BillingProfileId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("BillableContactEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("BillableContactName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("BillableContactPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("InvoicingMethod")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("OverriddenAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OverriddenByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("PoNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PotentialId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<bool>("ReadinessOverride")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("UpdatedByUserId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("BillingProfileId");
+
+                    b.HasIndex("PotentialId")
+                        .IsUnique();
+
+                    b.ToTable("BillingProfiles");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.BillingScheduleItem", b =>
+                {
+                    b.Property<string>("BillingScheduleItemId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("BillingProfileId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<decimal>("ExpectedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("ExpectedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Milestone")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("BillingScheduleItemId");
+
+                    b.HasIndex("BillingProfileId");
+
+                    b.ToTable("BillingScheduleItems");
+                });
+
             modelBuilder.Entity("My.DAL.Models.Contact", b =>
                 {
                     b.Property<string>("ContactId")
@@ -1548,6 +1690,10 @@ namespace My.DAL.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(450)");
 
+                    b.Property<string>("DepartmentId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -1612,6 +1758,23 @@ namespace My.DAL.Data.Migrations
                     b.HasIndex("OrganizationId");
 
                     b.ToTable("Potentials");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.PotentialContact", b =>
+                {
+                    b.Property<string>("PotentialId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ContactId")
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.HasKey("PotentialId", "ContactId");
+
+                    b.ToTable("PotentialContacts");
                 });
 
             modelBuilder.Entity("My.DAL.Models.PotentialStageChange", b =>
@@ -2181,6 +2344,28 @@ namespace My.DAL.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("My.DAL.Models.BillingDocument", b =>
+                {
+                    b.HasOne("My.DAL.Models.BillingProfile", "Profile")
+                        .WithMany("Documents")
+                        .HasForeignKey("BillingProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Profile");
+                });
+
+            modelBuilder.Entity("My.DAL.Models.BillingScheduleItem", b =>
+                {
+                    b.HasOne("My.DAL.Models.BillingProfile", "Profile")
+                        .WithMany("ScheduleItems")
+                        .HasForeignKey("BillingProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Profile");
+                });
+
             modelBuilder.Entity("My.DAL.Models.Contact", b =>
                 {
                     b.HasOne("My.DAL.Models.Department", "Department")
@@ -2415,6 +2600,17 @@ namespace My.DAL.Data.Migrations
                     b.Navigation("Stage");
                 });
 
+            modelBuilder.Entity("My.DAL.Models.PotentialContact", b =>
+                {
+                    b.HasOne("My.DAL.Models.Potential", "Potential")
+                        .WithMany("AdditionalContacts")
+                        .HasForeignKey("PotentialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Potential");
+                });
+
             modelBuilder.Entity("My.DAL.Models.PotentialStageChange", b =>
                 {
                     b.HasOne("My.DAL.Models.Potential", "Potential")
@@ -2568,6 +2764,13 @@ namespace My.DAL.Data.Migrations
                     b.Navigation("TrackedTasks");
                 });
 
+            modelBuilder.Entity("My.DAL.Models.BillingProfile", b =>
+                {
+                    b.Navigation("Documents");
+
+                    b.Navigation("ScheduleItems");
+                });
+
             modelBuilder.Entity("My.DAL.Models.CrmDiscussion", b =>
                 {
                     b.Navigation("Mentions");
@@ -2622,6 +2825,8 @@ namespace My.DAL.Data.Migrations
 
             modelBuilder.Entity("My.DAL.Models.Potential", b =>
                 {
+                    b.Navigation("AdditionalContacts");
+
                     b.Navigation("Attachments");
 
                     b.Navigation("Discussions");

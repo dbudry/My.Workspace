@@ -7,14 +7,17 @@ public sealed record CrmBoardColumnTotals(int Count, decimal Total, decimal Weig
 /// <summary>Small rules for the pipeline board: column totals and what a drop needs.</summary>
 public static class CrmBoardRules
 {
-    /// <summary>Count, amounts added up as entered, and amount times probability in currency.</summary>
+    /// <summary>
+    /// Count, deal amounts added up as entered, and the forecast amounts added up. The forecast is the same
+    /// per-potential number the dashboard and report use, so a typed override counts here too.
+    /// </summary>
     public static CrmBoardColumnTotals Totals(IEnumerable<PotentialListItemDto> items)
     {
         var rows = items.ToList();
         return new CrmBoardColumnTotals(
             rows.Count,
             rows.Sum(row => row.Amount ?? 0m),
-            Math.Round(rows.Sum(row => (row.Amount ?? 0m) * row.Probability) / 100m, 2, MidpointRounding.AwayFromZero));
+            rows.Sum(row => CrmStageRules.EffectiveForecast(row.Amount, row.Probability, row.ExpectedRevenue)));
     }
 
     /// <summary>A drop moves a potential only when it lands in a different stage.</summary>

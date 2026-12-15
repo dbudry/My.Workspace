@@ -57,7 +57,7 @@ public partial class CrmFunctions
             CrmRelationshipTypeRules.Serialize(proposed),
             "JSON array of CRM relationship types (name and description) stored on contacts.");
         await db.SaveChangesAsync();
-        return new OkObjectResult(proposed.Select(type => new CrmRelationshipTypeDto
+        return new OkObjectResult(CrmRelationshipTypeRules.Order(proposed).Select(type => new CrmRelationshipTypeDto
         {
             Name = type.Name,
             Description = type.Description
@@ -129,7 +129,7 @@ public partial class CrmFunctions
 
         await UpsertSettingAsync(settingKey, CrmPickListRules.Serialize(proposed), description);
         await db.SaveChangesAsync();
-        return new OkObjectResult(proposed);
+        return new OkObjectResult(CrmPickListRules.Sort(proposed));
     }
 
     [Function("GetCrmStaleDays")]
@@ -174,7 +174,7 @@ public partial class CrmFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = "crmautocalculate")] HttpRequestData req)
     {
         var principal = new ClaimsPrincipal(req.Identities);
-        if (AuthGates.RequireAuthenticated(principal, out _) is { } denied) return denied;
+        if (AuthGates.RequireCrmRead(principal, out _) is { } denied) return denied;
         return new OkObjectResult(new CrmAutoCalculateSettingsDto { Enabled = await AutoCalculateEnabledAsync() });
     }
 

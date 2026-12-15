@@ -31,6 +31,9 @@ public partial class Potential
 
     private bool IsNew => string.IsNullOrEmpty(PotentialId) || PotentialId == "new";
 
+    /// <summary>The id whose data is on screen. Null until a saved potential has been loaded.</summary>
+    private string? loadedPotentialId;
+
     /// <summary>Where "Back" returns to: the CRM screen (Pipeline, Board, Dashboard widget) the user opened this potential from.</summary>
     private string backTarget = CrmPotentialBackRules.Default;
 
@@ -62,6 +65,7 @@ public partial class Potential
     private decimal? amount;
     private decimal? expectedRevenue;
     private bool expectedRevenueIsManual;
+    private bool expectedRevenueResetUnsaved;
     private bool autoCalculateEnabled = true;
     private DateTime? expectedClose;
     private DateTime? actualClose;
@@ -72,11 +76,33 @@ public partial class Potential
     private string? ownerUserId;
     private string? ownerName;
     private List<CrmUserDto> crmUsers = new();
+
+    /// <summary>
+    /// Users who can own a potential, plus the current owner. An imported owner may have no CRM role, and
+    /// without an entry for them the dropdown would show their raw id.
+    /// </summary>
+    private IEnumerable<CrmUserDto> OwnerChoices =>
+        string.IsNullOrEmpty(ownerUserId) || crmUsers.Any(user => user.UserId == ownerUserId)
+            ? crmUsers
+            : crmUsers.Prepend(new CrmUserDto { UserId = ownerUserId, Name = string.IsNullOrWhiteSpace(ownerName) ? ownerUserId : ownerName });
     private string? nextAction;
     private DateTime? nextActionDue;
     private string? organizationId;
     private string? organizationName;
+    private string? departmentId;
+    private string? accountName;
     private string? contactChoice;
+    private List<string> additionalContactIds = new();
+
+    /// <summary>The account's contacts other than the main one, for the Additional contacts picker.</summary>
+    private IReadOnlyList<(string Key, string Text)> AdditionalContactOptions =>
+        contacts.Where(contact => contact.ContactId != contactChoice)
+            .Select(contact => (contact.ContactId, contact.Name))
+            .ToList();
+
+    // The picker reports "all picked" as null. Keep the full list so the order and ids stay explicit.
+    private void OnAdditionalContactsChanged(IReadOnlyCollection<string>? keys) =>
+        additionalContactIds = keys == null ? AdditionalContactOptions.Select(option => option.Key).ToList() : keys.ToList();
     private string relationshipType = "";
     private string newRelationshipType = CrmRelationshipTypeRules.DecisionMaker;
     private string newContactName = "";
@@ -110,6 +136,32 @@ public partial class Potential
     private IReadOnlyList<string> contactTypes = ContactTypeRules.DefaultTypes;
     private List<ContactDto> contacts = new();
     private List<PotentialStatusDto> statuses = new();
+    private string? statusStageFilter;
+    private bool statusNewestFirst = true;
+
+    /// <summary>Statuses for the right-hand panel, grouped by stage: every stage unless a stage chip is picked.</summary>
+    private List<(string StageId, string StageName, List<PotentialStatusDto> Items)> PanelStatusGroups =>
+        CrmStatusRules.GroupByStage(
+            string.IsNullOrEmpty(statusStageFilter) ? statuses : statuses.Where(s => s.CrmStageId == statusStageFilter),
+            stages.Select(stage => stage.CrmStageId).ToList(),
+            statusNewestFirst);
+
+    private string StageColor(string stageId) =>
+        CrmStageColorRules.Resolve(stages.FirstOrDefault(stage => stage.CrmStageId == stageId)?.ColorHex);
+
+    private List<(string StageId, string StageName, int Count)> StatusStageCounts => CrmStatusRules.StageCounts(statuses);
+
+    private string statusFilterStageName =>
+        stages.FirstOrDefault(stage => stage.CrmStageId == statusStageFilter)?.Name ?? "this stage";
+
+    private string CurrentStageName => stages.FirstOrDefault(stage => stage.CrmStageId == stageId)?.Name ?? "the current stage";
+
+    private async Task ShowStatusHistoryAsync()
+    {
+        var parameters = new DialogParameters<CrmStatusHistoryDialog> { { dialog => dialog.Statuses, statuses } };
+        await DialogService.ShowAsync<CrmStatusHistoryDialog>(
+            "Status history", parameters, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+    }
     private List<PotentialStageChangeDto> stageChanges = new();
     private DateTimeOffset? createdAt;
     private List<CrmDiscussionDto> discussions = new();
@@ -158,6 +210,22 @@ public partial class Potential
             return;
         }
 
+        loadedPotentialId = PotentialId;
+        await LoadAsync();
+    }
+
+    /// <summary>
+    /// Saving a new potential navigates from /crm/potential/new to /crm/potential/{id}. The router keeps this
+    /// same component instance, so OnInitializedAsync does not run again. Load the saved potential here.
+    /// </summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsNew || PotentialId == loadedPotentialId)
+            return;
+
+        loadedPotentialId = PotentialId;
+        if (canPost && crmUsers.Count == 0)
+            crmUsers = await Crm.CrmUsersAsync() ?? new();
         await LoadAsync();
     }
 
@@ -179,21 +247,36 @@ public partial class Potential
         RecalculateExpectedRevenueIfAuto();
     }
 
+    /// <summary>What Forecast Amount is when nobody overrides it: Deal Amount x Probability.</summary>
+    private decimal AutoExpectedRevenue => CrmStageRules.ExpectedRevenue(amount, probability);
+
     private void OnExpectedRevenueChanged(decimal? value)
     {
         expectedRevenue = value;
-        if (!expectedRevenueIsManual)
+        expectedRevenueResetUnsaved = false;
+        // Only a number that differs from the auto value is an override. A field that just
+        // committed the value it already had must not flip the potential to manual.
+        if (!expectedRevenueIsManual && value != AutoExpectedRevenue)
         {
             expectedRevenueIsManual = true;
-            Snackbar.Add("Expected Revenue is now manually set and won't auto-update from Amount or Probability.", Severity.Info);
+            Snackbar.Add("Forecast Amount is now manually set and won't auto-update from Deal Amount or Probability.", Severity.Info);
         }
     }
 
+    /// <summary>Back to auto. Always recomputes, whatever the module's auto-calculate setting, and needs Save to stick.</summary>
     private void ResetExpectedRevenueToAuto()
     {
         expectedRevenueIsManual = false;
-        RecalculateExpectedRevenueIfAuto();
+        expectedRevenue = AutoExpectedRevenue;
+        expectedRevenueResetUnsaved = true;
     }
+
+    private string ExpectedRevenueHelper =>
+        expectedRevenueResetUnsaved
+            ? "Auto-calculated. Save to keep it."
+            : expectedRevenueIsManual
+                ? $"Manually set. Auto would be {AutoExpectedRevenue:C}."
+                : "Deal Amount x Probability";
 
     private async Task LoadAsync()
     {
@@ -213,8 +296,9 @@ public partial class Potential
             savedStageId = detail.CrmStageId;
             probability = detail.Probability;
             amount = detail.Amount;
-            expectedRevenue = detail.ExpectedRevenue;
+            expectedRevenue = CrmStageRules.EffectiveForecast(detail.Amount, detail.Probability, detail.ExpectedRevenue);
             expectedRevenueIsManual = detail.ExpectedRevenueIsManual;
+            expectedRevenueResetUnsaved = false;
             expectedClose = detail.ExpectedCloseDate;
             actualClose = detail.ActualCloseDate;
             nextAction = detail.NextAction;
@@ -225,7 +309,10 @@ public partial class Potential
             ownerName = detail.OwnerName;
             organizationId = detail.OrganizationId;
             organizationName = detail.OrganizationName;
+            departmentId = detail.DepartmentId;
+            accountName = detail.AccountName ?? detail.OrganizationName;
             contactChoice = detail.ContactId;
+            additionalContactIds = detail.AdditionalContacts.Select(contact => contact.ContactId).ToList();
             savedContactId = detail.ContactId;
             relationshipType = detail.RelationshipType ?? "";
             isArchived = detail.IsArchived;
@@ -242,6 +329,7 @@ public partial class Potential
             if (discussions.Count > 0)
                 _ = Crm.MarkMentionsViewedAsync(PotentialId!);
             statusStageId = detail.CrmStageId;
+            statusStageFilter = detail.CrmStageId;
             if (!string.IsNullOrEmpty(organizationId))
                 await LoadContactsAsync();
         }
@@ -274,6 +362,7 @@ public partial class Potential
             return Task.CompletedTask;
         stageId = value;
         statusStageId = value;
+        statusStageFilter = value;
         var stage = stages.FirstOrDefault(item => item.CrmStageId == value);
         if (stage != null)
         {
@@ -293,6 +382,7 @@ public partial class Potential
         contactChoice = null;
         relationshipType = "";
         contacts.Clear();
+        additionalContactIds.Clear();
         if (string.IsNullOrEmpty(value))
             return;
         await LoadContactsAsync();
@@ -309,6 +399,7 @@ public partial class Potential
     {
         editingContact = false;
         contactChoice = value;
+        additionalContactIds.RemoveAll(id => id == value);
         if (value == NewContactChoice || string.IsNullOrEmpty(value))
         {
             relationshipType = "";
@@ -461,7 +552,11 @@ public partial class Potential
                     Source = source,
                     LostReason = IsLostStage ? lostReason : null,
                     OrganizationId = organizationId,
+                    DepartmentId = string.IsNullOrEmpty(organizationId) ? null : departmentId,
                     ContactId = savedContactId,
+                    AdditionalContactIds = string.IsNullOrEmpty(savedContactId)
+                        ? new List<string>()
+                        : additionalContactIds.Where(id => id != savedContactId).ToList(),
                     RelationshipType = sentRelationship
                 });
             }
@@ -485,7 +580,11 @@ public partial class Potential
                     Source = source,
                     LostReason = IsLostStage ? lostReason : null,
                     OrganizationId = organizationId,
+                    DepartmentId = string.IsNullOrEmpty(organizationId) ? null : departmentId,
                     ContactId = savedContactId,
+                    AdditionalContactIds = string.IsNullOrEmpty(savedContactId)
+                        ? new List<string>()
+                        : additionalContactIds.Where(id => id != savedContactId).ToList(),
                     RelationshipType = sentRelationship
                 });
             }
@@ -547,10 +646,13 @@ public partial class Potential
     {
         savedStageId = detail.CrmStageId;
         actualClose = detail.ActualCloseDate;
+        savedContactId = detail.ContactId;
+        additionalContactIds = detail.AdditionalContacts.Select(contact => contact.ContactId).ToList();
         probability = detail.Probability;
         amount = detail.Amount;
-        expectedRevenue = detail.ExpectedRevenue;
+        expectedRevenue = CrmStageRules.EffectiveForecast(detail.Amount, detail.Probability, detail.ExpectedRevenue);
         expectedRevenueIsManual = detail.ExpectedRevenueIsManual;
+        expectedRevenueResetUnsaved = false;
         relationshipType = detail.RelationshipType ?? relationshipType;
         createdLabel = detail.CreatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
         modifiedLabel = detail.UpdatedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm");
@@ -791,7 +893,17 @@ public partial class Potential
         saving = true;
         try
         {
-            foreach (var file in args.GetMultipleFiles(MaxAttachmentFilesPerSelection))
+            IReadOnlyList<IBrowserFile> files;
+            try
+            {
+                files = args.GetMultipleFiles(MaxAttachmentFilesPerSelection);
+            }
+            catch (InvalidOperationException)
+            {
+                Snackbar.Add($"You can attach up to {MaxAttachmentFilesPerSelection} files at a time.", Severity.Warning);
+                return;
+            }
+            foreach (var file in files)
                 await UploadOneFileAsync(file);
         }
         finally

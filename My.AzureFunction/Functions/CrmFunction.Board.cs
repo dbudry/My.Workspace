@@ -42,6 +42,9 @@ public partial class CrmFunctions
         if (!CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId))
             return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
 
+        if (await BillingMoveProblemAsync(potential.PotentialId, stage) is { } billingProblem)
+            return new ObjectResult(billingProblem) { StatusCode = 409 };
+
         var lostReasons = await LostReasonsAsync();
         var problem = CrmPickListRules.LostReasonProblem(stage.Outcome, dto!.LostReason, lostReasons);
         if (problem != null)
@@ -51,8 +54,9 @@ public partial class CrmFunctions
             .Where(s => s.CrmStageId == potential.CrmStageId)
             .Select(s => s.Name)
             .FirstOrDefaultAsync();
+        var autoCalculateEnabled = await AutoCalculateEnabledAsync();
 
-        ApplyStageMove(potential, stage, dto.LostReason, lostReasons, previousName, userId, DateTimeOffset.UtcNow);
+        ApplyStageMove(potential, stage, dto.LostReason, lostReasons, previousName, userId, DateTimeOffset.UtcNow, autoCalculateEnabled);
         await db.SaveChangesAsync();
         return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
     }

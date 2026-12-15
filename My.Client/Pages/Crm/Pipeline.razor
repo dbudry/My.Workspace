@@ -10,22 +10,15 @@
 
 <FilterBar>
     <ChildContent>
-        <MudSelect T="string" Value="prefs.StageId" ValueChanged="OnStageChanged" Label="Stage"
-                   Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Clearable="true" Style="width:13rem;">
-            @foreach (var stage in stages)
-            {
-                <MudSelectItem T="string" Value="@stage.CrmStageId">@stage.Name</MudSelectItem>
-            }
-        </MudSelect>
         <MudTextField T="string" Value="search" ValueChanged="OnSearchChanged" Label="Search" Variant="Variant.Outlined"
                       Margin="Margin.Dense" Immediate="true" DebounceInterval="300"
                       Style="flex:1 1 auto; width:14rem; min-width:10rem;" />
-        <CrmViewControls Prefs="prefs" Owners="owners" Accounts="accounts" ShowGroup="true" ShowArchived="true"
-                         OnServerChanged="OnServerChangedAsync" OnViewChanged="OnViewChangedAsync" />
+        <CrmViewControls Prefs="prefs" Stages="stageOptions" Owners="owners" Accounts="accounts"
+                         ShowSort="false" ShowGroup="true" ShowArchived="true" OnChanged="OnChangedAsync" />
     </ChildContent>
     <Actions>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
-                   Disabled="@(items.Count == 0)" OnClick="ExportAsync">Export CSV</MudButton>
+                   Disabled="@(summary.Count == 0)" OnClick="ExportAsync">Export CSV</MudButton>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.DynamicFeed" Href="crm/board">Board view</MudButton>
         @if (canEdit)
         {
@@ -42,10 +35,7 @@
 else if (items.Count == 0)
 {
     <MudText Typo="Typo.body2">
-        @(prefs.StaleOnly || prefs.MineOnly || prefs.OverdueOnly || !string.IsNullOrEmpty(prefs.StageId)
-            || !string.IsNullOrEmpty(prefs.OwnerId) || !string.IsNullOrEmpty(prefs.OrganizationId) || !string.IsNullOrWhiteSpace(search)
-            ? "No potentials match the filters."
-            : "No potentials.")
+        No potentials match the filters.
     </MudText>
 }
 else
@@ -62,9 +52,18 @@ else
     }
     else
     {
-        <MudText Typo="Typo.caption" Class="mb-1">
-            @items.Count @(items.Count == 1 ? "potential" : "potentials") · @items.Sum(item => item.Amount ?? 0m).ToString("C0")
-        </MudText>
+        <div class="d-flex align-center mb-1">
+            <MudText Typo="Typo.caption">
+                @summary.Count @(summary.Count == 1 ? "potential" : "potentials") · @summary.Total.ToString("C0") deal amount · @summary.Weighted.ToString("C0") forecast
+            </MudText>
+            @if (groups.Any(group => !string.IsNullOrEmpty(group.Title)))
+            {
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Text"
+                           StartIcon="@(AllGroupsCollapsed ? Icons.Material.Filled.UnfoldMore : Icons.Material.Filled.UnfoldLess)"
+                           OnClick="ToggleAllGroups">@(AllGroupsCollapsed ? "Expand all" : "Collapse all")</MudButton>
+            }
+        </div>
     }
 
     <div class="crm-grid @(canEdit ? "crm-grid-select" : "")">
@@ -88,14 +87,18 @@ else
         {
             @if (!string.IsNullOrEmpty(group.Title))
             {
-                <div class="crm-group">
-                    <MudText Typo="Typo.subtitle2">
+                var collapsed = IsCollapsed(group.Title);
+                var groupTitle = group.Title;
+                <button type="button" class="crm-group crm-group-btn" aria-expanded="@(!collapsed)"
+                        @onclick="@(() => ToggleGroup(groupTitle))">
+                    <MudIcon Icon="@(collapsed ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                    <MudText Typo="Typo.subtitle2" Style="text-align:left;">
                         @group.Title
                         <span class="mud-text-secondary"> · @group.Items.Count · @group.Items.Sum(item => item.Amount ?? 0m).ToString("C0")</span>
                     </MudText>
-                </div>
+                </button>
             }
-            @foreach (var item in group.Items)
+            @foreach (var item in (!string.IsNullOrEmpty(group.Title) && IsCollapsed(group.Title) ? [] : group.Items))
             {
                 var overdue = CrmNextActionRules.IsOverdue(item.NextActionDue, item.StageOutcome, DateTime.Today);
                 var effectiveStaleDays = StaleDaysFor(item.CrmStageId);
@@ -166,4 +169,24 @@ else
             }
         }
     </div>
+
+    @if (summary.Count > 0)
+    {
+        <div class="d-flex align-center justify-center flex-wrap mt-4" style="gap:16px;">
+            @if (totalPages > 1)
+            {
+                <MudPagination Count="@totalPages" Selected="@currentPage" SelectedChanged="OnPageChanged" />
+            }
+            @* Sized by this wrapper: a width on the select itself lands on its inner box and the root keeps stretching. *@
+            <div style="flex:0 0 7rem; width:7rem;">
+                <MudSelect T="int" Value="prefs.PageSize" ValueChanged="OnPageSizeChanged" Label="Per page"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    @foreach (var size in CrmPageSizeRules.Options)
+                    {
+                        <MudSelectItem T="int" Value="@size">@size</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+        </div>
+    }
 }

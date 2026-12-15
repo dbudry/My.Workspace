@@ -32,6 +32,7 @@ public class CrmListViewRulesTests
         OwnerName = ownerName,
         OrganizationId = orgId,
         OrganizationName = orgName,
+        AccountName = orgName,
         Amount = amount,
         NextActionDue = due,
         ExpectedCloseDate = close,
@@ -53,141 +54,6 @@ public class CrmListViewRulesTests
     [InlineData(CrmListViewRules.GroupOwner, CrmListViewRules.GroupOwner)]
     public void An_unknown_group_falls_back_to_none(string? saved, string expected) =>
         Assert.Equal(expected, CrmListViewRules.NormalizeGroup(saved));
-
-    [Fact]
-    public void Prefs_normalize_clears_blank_ids_and_bad_choices()
-    {
-        var prefs = new CrmViewPrefs { Sort = "x", Group = "y", StageId = " ", OwnerId = "", OrganizationId = "  " }.Normalize();
-
-        Assert.Equal(CrmListViewRules.SortNextAction, prefs.Sort);
-        Assert.Equal(CrmListViewRules.GroupNone, prefs.Group);
-        Assert.Null(prefs.StageId);
-        Assert.Null(prefs.OwnerId);
-        Assert.Null(prefs.OrganizationId);
-    }
-
-    [Fact]
-    public void Filter_by_owner_keeps_only_that_owner()
-    {
-        var items = new[] { Item("a", ownerId: "u1"), Item("b", ownerId: "u2"), Item("c") };
-
-        var result = CrmListViewRules.Filter(items, new CrmViewPrefs { OwnerId = "u1" }, Today);
-
-        Assert.Equal(["a"], Names(result));
-    }
-
-    [Fact]
-    public void Filter_by_no_owner_keeps_unowned()
-    {
-        var items = new[] { Item("a", ownerId: "u1"), Item("c"), Item("d", ownerId: "") };
-
-        var result = CrmListViewRules.Filter(items, new CrmViewPrefs { OwnerId = CrmListViewRules.NoOwner }, Today);
-
-        Assert.Equal(["c", "d"], Names(result));
-    }
-
-    [Fact]
-    public void Filter_by_account_keeps_only_that_account()
-    {
-        var items = new[] { Item("a", orgId: "o1"), Item("b", orgId: "o2") };
-
-        var result = CrmListViewRules.Filter(items, new CrmViewPrefs { OrganizationId = "o2" }, Today);
-
-        Assert.Equal(["b"], Names(result));
-    }
-
-    [Fact]
-    public void Filter_overdue_keeps_open_potentials_past_due_only()
-    {
-        var items = new[]
-        {
-            Item("late", due: new DateTime(2026, 11, 1)),
-            Item("today", due: Today),
-            Item("none"),
-            Item("closed", due: new DateTime(2026, 11, 1), outcome: CrmStageRules.ClosedWon)
-        };
-
-        var result = CrmListViewRules.Filter(items, new CrmViewPrefs { OverdueOnly = true }, Today);
-
-        Assert.Equal(["late"], Names(result));
-    }
-
-    [Fact]
-    public void Filter_with_no_choices_keeps_everything()
-    {
-        var items = new[] { Item("a"), Item("b", ownerId: "u1") };
-        Assert.Equal(2, CrmListViewRules.Filter(items, new CrmViewPrefs(), Today).Count);
-    }
-
-    [Fact]
-    public void Sort_by_next_action_puts_earliest_first_and_missing_last()
-    {
-        var items = new[]
-        {
-            Item("none"),
-            Item("later", due: new DateTime(2026, 12, 1)),
-            Item("soon", due: new DateTime(2026, 11, 13))
-        };
-
-        Assert.Equal(["soon", "later", "none"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortNextAction, Order)));
-    }
-
-    [Fact]
-    public void Sort_by_close_date_puts_earliest_first_and_missing_last()
-    {
-        var items = new[] { Item("none"), Item("b", close: new DateTime(2027, 1, 1)), Item("a", close: new DateTime(2026, 12, 1)) };
-
-        Assert.Equal(["a", "b", "none"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortCloseDate, Order)));
-    }
-
-    [Fact]
-    public void Sort_by_amount_puts_largest_first_and_missing_last()
-    {
-        var items = new[] { Item("none"), Item("small", amount: 10m), Item("big", amount: 500m) };
-
-        Assert.Equal(["big", "small", "none"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortAmount, Order)));
-    }
-
-    [Fact]
-    public void Sort_by_activity_puts_newest_first_and_missing_last()
-    {
-        var now = new DateTimeOffset(2026, 11, 12, 0, 0, 0, TimeSpan.Zero);
-        var items = new[] { Item("none"), Item("old", activity: now.AddDays(-30)), Item("new", activity: now) };
-
-        Assert.Equal(["new", "old", "none"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortActivity, Order)));
-    }
-
-    [Fact]
-    public void Sort_by_name_ignores_case()
-    {
-        var items = new[] { Item("beta"), Item("Alpha"), Item("gamma") };
-
-        Assert.Equal(["Alpha", "beta", "gamma"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortName, Order)));
-    }
-
-    [Fact]
-    public void Sort_by_account_puts_unassigned_last()
-    {
-        var items = new[] { Item("x"), Item("b", orgName: "Zed"), Item("a", orgName: "Sample Org") };
-
-        Assert.Equal(["a", "b", "x"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortAccount, Order)));
-    }
-
-    [Fact]
-    public void Sort_by_stage_follows_the_stage_order()
-    {
-        var items = new[] { Item("w", stage: "s-won"), Item("n", stage: "s-new"), Item("q", stage: "s-qual") };
-
-        Assert.Equal(["n", "q", "w"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortStage, Order)));
-    }
-
-    [Fact]
-    public void Sort_ties_break_by_name()
-    {
-        var items = new[] { Item("b", amount: 5m), Item("a", amount: 5m) };
-
-        Assert.Equal(["a", "b"], Names(CrmListViewRules.Sort(items, CrmListViewRules.SortAmount, Order)));
-    }
 
     [Fact]
     public void Group_none_gives_one_untitled_group()
@@ -238,38 +104,131 @@ public class CrmListViewRulesTests
     }
 
     [Fact]
-    public void Grouping_keeps_the_sort_order_inside_each_group()
+    public void Grouping_keeps_the_incoming_order_inside_each_group()
     {
-        var sorted = CrmListViewRules.Sort(
-            new[] { Item("small", orgName: "A", amount: 1m), Item("big", orgName: "A", amount: 9m) },
-            CrmListViewRules.SortAmount,
+        var groups = CrmListViewRules.Group(
+            [Item("big", orgName: "A", amount: 9m), Item("small", orgName: "A", amount: 1m)],
+            CrmListViewRules.GroupAccount,
             Order);
-
-        var groups = CrmListViewRules.Group(sorted, CrmListViewRules.GroupAccount, Order);
 
         Assert.Equal(["big", "small"], Names(groups[0].Items));
     }
 
+    private static readonly (string StageId, string Outcome)[] Stages =
+    [
+        ("lead", CrmStageRules.Open),
+        ("won", CrmStageRules.ClosedWon),
+        ("lost", CrmStageRules.ClosedLost),
+        ("bill", CrmStageRules.Billable)
+    ];
+
     [Fact]
-    public void Choices_keep_the_picked_owner_when_a_switch_narrows_the_result()
+    public void Prefs_normalize_clears_blank_ids_and_bad_choices()
     {
-        var known = new Dictionary<string, string>();
-        var all = new[] { new KeyValuePair<string, string>("u1", "Ann"), new KeyValuePair<string, string>("u2", "Bo") };
-        CrmListViewRules.BuildChoices(all, known, "u2");
+        var prefs = new CrmViewPrefs
+        {
+            Sort = "x", Group = "y",
+            StageIds = [" ", "lead", "lead"], OwnerIds = ["", "u1", "u1"], OrganizationIds = []
+        }.Normalize();
 
-        // Stale only returns Ann's potentials alone. Bo stays because Bo is the picked owner.
-        var narrowed = CrmListViewRules.BuildChoices([all[0]], known, "u2");
-        Assert.Equal(["u1", "u2"], narrowed.Select(pair => pair.Key));
-
-        // Nobody picked: only owners in the result show.
-        var unpicked = CrmListViewRules.BuildChoices([all[0]], known, null);
-        Assert.Equal(["u1"], unpicked.Select(pair => pair.Key));
+        Assert.Equal(CrmListViewRules.SortNextAction, prefs.Sort);
+        Assert.Equal(CrmListViewRules.GroupNone, prefs.Group);
+        Assert.Equal(["lead"], prefs.StageIds);
+        Assert.Equal(["u1"], prefs.OwnerIds);
+        Assert.Empty(prefs.OrganizationIds!);
     }
 
     [Fact]
-    public void Choices_without_a_known_name_for_the_picked_id_stay_out()
+    public void An_unchecked_stage_menu_stays_empty_and_an_untouched_one_stays_unset()
     {
-        var narrowed = CrmListViewRules.BuildChoices([], new Dictionary<string, string>(), "never-seen");
-        Assert.Empty(narrowed);
+        Assert.Empty(new CrmViewPrefs { StageIds = [] }.Normalize().StageIds!);
+        Assert.Null(new CrmViewPrefs().Normalize().StageIds);
+    }
+
+    [Fact]
+    public void The_default_stages_leave_out_only_closed_lost() =>
+        Assert.Equal(["lead", "won", "bill"], CrmListViewRules.DefaultStageIds(Stages));
+
+    [Fact]
+    public void Nothing_saved_gives_the_default_and_an_empty_pick_stays_empty()
+    {
+        Assert.Equal(["lead", "won", "bill"], CrmListViewRules.ResolveStageIds(null, Stages));
+        Assert.Empty(CrmListViewRules.ResolveStageIds([], Stages));
+    }
+
+    [Fact]
+    public void Saved_stages_that_no_longer_exist_are_dropped_and_all_gone_gives_the_default()
+    {
+        Assert.Equal(["lost"], CrmListViewRules.ResolveStageIds(["lost", "gone"], Stages));
+        Assert.Equal(["lead", "won", "bill"], CrmListViewRules.ResolveStageIds(["gone"], Stages));
+    }
+
+    [Fact]
+    public void Unchecking_every_box_of_any_menu_means_nothing_matches_never_everything()
+    {
+        Assert.True(new CrmViewPrefs { OwnerIds = [] }.Normalize().MatchesNothing);
+        Assert.True(new CrmViewPrefs { OrganizationIds = [] }.Normalize().MatchesNothing);
+        Assert.True(new CrmViewPrefs { StageIds = [] }.Normalize().MatchesNothing);
+        Assert.False(new CrmViewPrefs().Normalize().MatchesNothing);
+        Assert.False(new CrmViewPrefs { OwnerIds = ["u1"] }.Normalize().MatchesNothing);
+    }
+
+    [Fact]
+    public void Normalize_keeps_an_empty_pick_empty()
+    {
+        var prefs = new CrmViewPrefs { OwnerIds = [], OrganizationIds = [] }.Normalize();
+        Assert.NotNull(prefs.OwnerIds);
+        Assert.Empty(prefs.OwnerIds!);
+        Assert.NotNull(prefs.OrganizationIds);
+    }
+
+    [Fact]
+    public void The_filter_carries_the_picked_stages_owners_and_switches()
+    {
+        var prefs = new CrmViewPrefs { StageIds = ["lead", "bill"], OwnerIds = ["u1"], OverdueOnly = true, MineOnly = true };
+
+        var filter = prefs.ToFilter(Today);
+
+        Assert.Equal(["lead", "bill"], filter.StageIds);
+        Assert.Equal(["u1"], filter.OwnerIds);
+        Assert.True(filter.Overdue);
+        Assert.True(filter.Mine);
+        Assert.Equal(Today, filter.Today);
+    }
+
+    [Fact]
+    public void The_picked_stages_go_to_the_server()
+    {
+        var filter = new CrmViewPrefs { StageIds = ["lead", "won"] }.ToFilter(Today);
+
+        Assert.Equal(["lead", "won"], filter.StageIds);
+    }
+
+    [Fact]
+    public void Choosing_the_sort_in_use_flips_the_direction_and_a_new_field_starts_in_its_natural_direction()
+    {
+        var prefs = new CrmViewPrefs();
+
+        prefs.SortBy(CrmListViewRules.SortNextAction);
+        Assert.True(prefs.SortDescending);
+        prefs.SortBy(CrmListViewRules.SortNextAction);
+        Assert.False(prefs.SortDescending);
+
+        prefs.SortBy(CrmListViewRules.SortAmount);
+        Assert.Equal(CrmListViewRules.SortAmount, prefs.Sort);
+        Assert.True(prefs.SortDescending);
+
+        prefs.SortBy(CrmListViewRules.SortName);
+        Assert.False(prefs.SortDescending);
+    }
+
+    [Fact]
+    public void Page_size_is_one_of_the_offered_sizes_and_the_server_caps_it()
+    {
+        Assert.Equal(CrmPageSizeRules.Default, new CrmViewPrefs { PageSize = 7 }.Normalize().PageSize);
+        Assert.Equal(100, new CrmViewPrefs { PageSize = 100 }.Normalize().PageSize);
+        Assert.Equal(CrmPageSizeRules.Default, CrmPageSizeRules.Normalize(0));
+        Assert.Equal(25, CrmPageSizeRules.Normalize(25));
+        Assert.Equal(CrmPageSizeRules.Max, CrmPageSizeRules.Normalize(5000));
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using My.Shared.Rules;
 
 namespace My.Functions;
 
@@ -16,7 +17,7 @@ public partial class CrmFunctions
         string potentialName,
         string stageName,
         string? ownerUserId,
-        string? previousOwnerUserId,
+        bool ownerChanged,
         List<(string Field, string OldValue, string NewValue)> changes)
     {
         if (changes.Count == 0)
@@ -27,11 +28,10 @@ public partial class CrmFunctions
         var summary = string.Join(Environment.NewLine, changes.Select(c => $"- {c.Field}: {c.OldValue} -> {c.NewValue}"));
         var body = $"{who} updated {potentialName} ({stageName}):{Environment.NewLine}{Environment.NewLine}{summary}";
 
-        var ownerChanged = !string.Equals(previousOwnerUserId, ownerUserId, StringComparison.Ordinal);
-        var ownerIsEditor = string.Equals(ownerUserId, editorUserId, StringComparison.Ordinal);
+        var plan = CrmChangeNotifyRules.BuildRecipientPlan(editorUserId, ownerUserId, ownerChanged);
 
         string? newOwnerWarning = null;
-        if (ownerChanged && !ownerIsEditor && !string.IsNullOrEmpty(ownerUserId))
+        if (plan.NotifyNewOwner)
         {
             var newOwnerEmail = await db.Users.AsNoTracking()
                 .Where(u => u.Id == ownerUserId && u.Email != null && u.Email != "")
@@ -50,7 +50,7 @@ public partial class CrmFunctions
         // above as the newly assigned owner) plus followers — the new owner is excluded from the
         // follower batch too, so they never get both emails for the same edit.
         var recipients = new List<string>();
-        if (!ownerIsEditor && !ownerChanged && !string.IsNullOrEmpty(ownerUserId))
+        if (plan.NotifyOwnerInGeneralBatch)
         {
             var ownerEmail = await db.Users.AsNoTracking()
                 .Where(u => u.Id == ownerUserId && u.Email != null && u.Email != "")

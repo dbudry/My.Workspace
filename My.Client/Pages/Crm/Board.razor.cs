@@ -25,20 +25,24 @@ public partial class Board
     private MudDropContainer<PotentialListItemDto>? container;
     private const string PrefsStorageKey = "crm.board";
 
-    private List<PotentialListItemDto> allItems = new();
+    /// <summary>Cards loaded per column at first and for each "Show more". Keeps the board fast with hundreds of potentials.</summary>
+    private const int ColumnPageSize = 25;
+
     private List<PotentialListItemDto> items = new();
     private List<CrmStageDto> stages = new();
     private List<string> lostReasons = new();
-    private IReadOnlyList<KeyValuePair<string, string>> owners = [];
-    private IReadOnlyList<KeyValuePair<string, string>> accounts = [];
+    private IReadOnlyList<(string Key, string Text)> stageOptions = [];
+    private IReadOnlyList<(string Key, string Text)> owners = [];
+    private IReadOnlyList<(string Key, string Text)> accounts = [];
+    private CrmListSummaryDto summary = new();
+    private readonly Dictionary<string, int> columnPages = new(StringComparer.Ordinal);
+    private readonly HashSet<string> loadingColumns = new(StringComparer.Ordinal);
     private CrmViewPrefs prefs = new();
     private int staleDays = CrmStaleRules.DefaultDays;
     private string? search;
     private bool loading = true;
     private bool pendingContainerRefresh;
     private int loadVersion;
-    private readonly Dictionary<string, string> knownOwners = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> knownAccounts = new(StringComparer.Ordinal);
     private bool canEdit;
 
     protected override async Task OnInitializedAsync()
@@ -46,9 +50,11 @@ public partial class Board
         var user = (await AuthStateTask).User;
         canEdit = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Editor);
         stages = await Crm.StagesAsync() ?? new();
+        stageOptions = stages.Select(stage => (stage.CrmStageId, stage.Name)).ToList();
         lostReasons = await Crm.PickListAsync(Constants.API.Crm.LostReasons) ?? new();
         staleDays = await Crm.StaleDaysAsync();
         prefs = await LoadPrefsAsync();
+        prefs.StageIds = CrmListViewRules.ResolveStageIds(prefs.StageIds, stages.Select(stage => (stage.CrmStageId, stage.Outcome)).ToList());
         await ReloadAsync(showLoader: true);
     }
 
@@ -81,48 +87,30 @@ public partial class Board
         }
     }
 
-    private async Task OnServerChangedAsync()
+    private async Task OnChangedAsync()
     {
         await SavePrefsAsync();
         await ReloadAsync(showLoader: true);
     }
 
-    private async Task OnViewChangedAsync()
-    {
-        await SavePrefsAsync();
-        ApplyView();
-        container?.Refresh();
-    }
+    /// <summary>The columns to show: the checked stages.</summary>
+    private List<CrmStageDto> VisibleStages =>
+        stages.Where(stage => prefs.StageIds?.Contains(stage.CrmStageId) == true).ToList();
 
-    private void BuildChoices()
+    private ListQueryParameters CurrentQuery(int page, int pageSize) => new()
     {
-        owners = CrmListViewRules.BuildChoices(
-            allItems
-                .Where(item => !string.IsNullOrEmpty(item.OwnerUserId))
-                .Select(item => new KeyValuePair<string, string>(item.OwnerUserId!, item.OwnerName ?? item.OwnerUserId!)),
-            knownOwners,
-            prefs.OwnerId);
-        accounts = CrmListViewRules.BuildChoices(
-            allItems
-                .Where(item => !string.IsNullOrEmpty(item.OrganizationId))
-                .Select(item => new KeyValuePair<string, string>(item.OrganizationId!, item.OrganizationName ?? item.OrganizationId!)),
-            knownAccounts,
-            prefs.OrganizationId);
+        PageNumber = page,
+        PageSize = pageSize,
+        Search = search,
+        IncludeArchived = false,
+        SortBy = prefs.Sort,
+        SortDescending = prefs.SortDescending
+    };
 
-        // A saved owner or account this browser has not seen yet has no name to show. Drop it.
-        if (!string.IsNullOrEmpty(prefs.OwnerId) && prefs.OwnerId != CrmListViewRules.NoOwner
-            && owners.All(pair => pair.Key != prefs.OwnerId))
-            prefs.OwnerId = null;
-        if (!string.IsNullOrEmpty(prefs.OrganizationId) && accounts.All(pair => pair.Key != prefs.OrganizationId))
-            prefs.OrganizationId = null;
-    }
+    private CrmListTotalsDto TotalsFor(string stageId) =>
+        summary.Stages.FirstOrDefault(row => row.CrmStageId == stageId) ?? new CrmStageTotalsDto { CrmStageId = stageId };
 
-    private void ApplyView()
-    {
-        var order = stages.Select(stage => stage.CrmStageId).ToList();
-        var filtered = CrmListViewRules.Filter(allItems, prefs, DateTime.Today);
-        items = CrmListViewRules.Sort(filtered, prefs.Sort, order);
-    }
+    private int LoadedFor(string stageId) => items.Count(item => item.CrmStageId == stageId);
 
     private Task OnSearchChanged(string? value)
     {
@@ -130,7 +118,30 @@ public partial class Board
         return ReloadAsync(showLoader: true);
     }
 
-    private async Task ReloadAsync(bool showLoader)
+    private static List<string>? Keep(List<string>? ids, IReadOnlyList<(string Key, string Text)> options)
+    {
+        if (ids is { Count: 0 })
+            return ids; // every box unchecked: keep "none"
+        var known = ids?.Where(id => options.Any(option => option.Key == id)).ToList();
+        return known is { Count: > 0 } ? known : null;
+    }
+
+    /// <summary>
+    /// The Owner and Account menus fill from the server. When every box is unchecked no list request is made, so
+    /// ask once without a filter, or the menus stay empty and nothing could be checked again.
+    /// </summary>
+    private async Task LoadPickersIfMissingAsync()
+    {
+        if (owners.Count > 0 || accounts.Count > 0)
+            return;
+        var all = await Crm.ListSummaryAsync(CurrentQuery(1, 1), new CrmListFilter());
+        if (all == null)
+            return;
+        owners = all.Owners.Select(choice => (choice.Id, choice.Name)).ToList();
+        accounts = all.Organizations.Select(choice => (choice.Id, choice.Name)).ToList();
+    }
+
+    private async Task ReloadAsync(bool showLoader, bool pruned = false)
     {
         // Only the newest load may show its cards, or a slow older answer would overwrite the filter
         // the user just chose.
@@ -139,23 +150,54 @@ public partial class Board
             loading = true;
         try
         {
-            var loaded = await Crm.ListAllAsync(
-                search, includeArchived: false, stage: null, mineOnly: prefs.MineOnly, staleOnly: prefs.StaleOnly, followingOnly: prefs.FollowingOnly);
-            if (version != loadVersion)
-                return;
-            if (loaded.Items == null)
+            var filter = prefs.ToFilter(DateTime.Today);
+            var columns = VisibleStages;
+            if (columns.Count == 0 || prefs.MatchesNothing)
             {
-                Snackbar.Add(
-                    loaded.TooManyRows
-                        ? "Too many potentials match to load at once. Narrow the filter."
-                        : "Couldn't load the potentials. Try the filter again.",
-                    Severity.Error);
+                // No column to show. Asking the server with no stage filter would return everything.
+                summary = new CrmListSummaryDto();
+                items = [];
+                columnPages.Clear();
+                await LoadPickersIfMissingAsync();
                 return;
             }
 
-            allItems = loaded.Items;
-            BuildChoices();
-            ApplyView();
+            var summaryTask = Crm.ListSummaryAsync(CurrentQuery(1, 1), filter);
+            var columnTasks = columns
+                .Select(stage => Crm.ListAsync(CurrentQuery(1, ColumnPageSize), filter.OnlyStage(stage.CrmStageId)))
+                .ToList();
+            await Task.WhenAll(columnTasks.Cast<Task>().Append(summaryTask));
+            if (version != loadVersion)
+                return;
+
+            var loadedSummary = summaryTask.Result;
+            if (loadedSummary == null || columnTasks.Any(task => task.Result == null))
+            {
+                Snackbar.Add("Couldn't load the potentials. Try the filter again.", Severity.Error);
+                return;
+            }
+
+            summary = loadedSummary;
+            owners = loadedSummary.Owners.Select(choice => (choice.Id, choice.Name)).ToList();
+            accounts = loadedSummary.Organizations.Select(choice => (choice.Id, choice.Name)).ToList();
+
+            // A saved owner or account that no longer has a potential has nothing to show. Drop it, then load again.
+            var keptOwners = Keep(prefs.OwnerIds, owners);
+            var keptAccounts = Keep(prefs.OrganizationIds, accounts);
+            if (!pruned && (!(keptOwners ?? []).SequenceEqual(prefs.OwnerIds ?? [])
+                            || !(keptAccounts ?? []).SequenceEqual(prefs.OrganizationIds ?? [])))
+            {
+                prefs.OwnerIds = keptOwners;
+                prefs.OrganizationIds = keptAccounts;
+                await SavePrefsAsync();
+                await ReloadAsync(showLoader, pruned: true);
+                return;
+            }
+
+            items = columnTasks.SelectMany(task => task.Result!.Items ?? []).ToList();
+            columnPages.Clear();
+            foreach (var stage in columns)
+                columnPages[stage.CrmStageId] = 1;
         }
         finally
         {
@@ -167,6 +209,38 @@ public partial class Board
                 // here would still see the previous (pre-reload) list. Defer to OnAfterRenderAsync.
                 pendingContainerRefresh = true;
             }
+        }
+    }
+
+    /// <summary>Loads the next page of one column and adds its cards below the ones already there.</summary>
+    private async Task ShowMoreAsync(CrmStageDto stage)
+    {
+        if (!loadingColumns.Add(stage.CrmStageId))
+            return;
+        var version = loadVersion;
+        try
+        {
+            var next = columnPages.GetValueOrDefault(stage.CrmStageId, 1) + 1;
+            var response = await Crm.ListAsync(
+                CurrentQuery(next, ColumnPageSize), prefs.ToFilter(DateTime.Today).OnlyStage(stage.CrmStageId));
+            if (response == null)
+            {
+                Snackbar.Add("Couldn't load more potentials.", Severity.Error);
+                return;
+            }
+
+            // A reload while this ran replaced every column. Its cards would be stale here.
+            if (version != loadVersion)
+                return;
+
+            var known = items.Select(item => item.PotentialId).ToHashSet(StringComparer.Ordinal);
+            items = items.Concat((response.Items ?? []).Where(item => !known.Contains(item.PotentialId))).ToList();
+            columnPages[stage.CrmStageId] = next;
+            pendingContainerRefresh = true;
+        }
+        finally
+        {
+            loadingColumns.Remove(stage.CrmStageId);
         }
     }
 

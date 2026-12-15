@@ -19,7 +19,7 @@ public static class CrmReportExportService
         var rows = items
             .Select(item => new ExcelExportRow(
                 CrmCsvRules.ReportCells(item),
-                highlightRows ? CrmStageColorRules.Tint(item.StageColorHex) : null))
+                highlightRows && !string.IsNullOrEmpty(item.StageColorHex) ? CrmStageColorRules.Tint(item.StageColorHex) : null))
             .ToList();
         return ExcelExportService.Build("CRM Report", CrmCsvRules.ReportHeaders, rows);
     }
@@ -50,7 +50,9 @@ public static class CrmReportExportService
 
                     foreach (var item in items)
                     {
-                        var background = highlightRows ? CrmStageColorRules.Tint(item.StageColorHex) : null;
+                        var background = highlightRows && !string.IsNullOrEmpty(item.StageColorHex)
+                            ? CrmStageColorRules.Tint(item.StageColorHex)
+                            : null;
                         foreach (var text in CrmCsvRules.ReportCells(item))
                             Cell(table, text, background);
                     }

@@ -26,19 +26,22 @@ public partial class Pipeline
     [Inject] private IJSRuntime Js { get; set; } = null!;
     [CascadingParameter] private Task<AuthenticationState> AuthStateTask { get; set; } = null!;
 
-    private List<PotentialListItemDto> allItems = new();
+    /// <summary>Potentials per page. Loading one page at a time keeps the list fast however big the CRM grows.</summary>
+
     private List<PotentialListItemDto> items = new();
     private List<CrmListGroup> groups = new();
     private List<CrmStageDto> stages = new();
-    private IReadOnlyList<KeyValuePair<string, string>> owners = [];
-    private IReadOnlyList<KeyValuePair<string, string>> accounts = [];
+    private IReadOnlyList<(string Key, string Text)> stageOptions = [];
+    private IReadOnlyList<(string Key, string Text)> owners = [];
+    private IReadOnlyList<(string Key, string Text)> accounts = [];
+    private CrmListSummaryDto summary = new();
     private CrmViewPrefs prefs = new();
     private string? search;
     private int staleDays = CrmStaleRules.DefaultDays;
     private bool loading = true;
     private int loadVersion;
-    private readonly Dictionary<string, string> knownOwners = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> knownAccounts = new(StringComparer.Ordinal);
+    private int currentPage = 1;
+    private int totalPages = 1;
     private bool canEdit;
     private bool canManage;
     private readonly HashSet<string> selected = new(StringComparer.Ordinal);
@@ -49,8 +52,10 @@ public partial class Pipeline
         canEdit = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Editor);
         canManage = Constants.Roles.HasScopedAccess(user, Constants.Scopes.Crm, Constants.Roles.Manager);
         stages = await Crm.StagesAsync() ?? new();
+        stageOptions = stages.Select(stage => (stage.CrmStageId, stage.Name)).ToList();
         staleDays = await Crm.StaleDaysAsync();
         prefs = await LoadPrefsAsync();
+        prefs.StageIds = CrmListViewRules.ResolveStageIds(prefs.StageIds, stages.Select(stage => (stage.CrmStageId, stage.Outcome)).ToList());
         await ReloadAsync();
     }
 
@@ -78,25 +83,77 @@ public partial class Pipeline
         }
     }
 
-    private async Task OnStageChanged(string? value)
-    {
-        prefs.StageId = string.IsNullOrEmpty(value) ? null : value;
-        await OnServerChangedAsync();
-    }
-
-    private async Task OnServerChangedAsync()
+    /// <summary>Every choice (scope, stage, owner, account, sort, group, switches) comes back to the server.</summary>
+    private async Task OnChangedAsync()
     {
         await SavePrefsAsync();
+        currentPage = 1;
         await ReloadAsync();
     }
 
-    private async Task OnViewChangedAsync()
+    private async Task OnPageChanged(int value)
     {
-        await SavePrefsAsync();
-        ApplyView();
+        currentPage = value;
+        await ReloadAsync();
     }
 
-    private async Task ReloadAsync()
+    private async Task OnPageSizeChanged(int size)
+    {
+        prefs.PageSize = CrmPageSizeRules.NormalizeChoice(size);
+        await SavePrefsAsync();
+        currentPage = 1;
+        await ReloadAsync();
+    }
+
+    // Groups the user folded up. Keyed by title, so a fold survives paging and filtering.
+    private readonly HashSet<string> collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool IsCollapsed(string title) => collapsedGroups.Contains(title);
+
+    private void ToggleGroup(string title)
+    {
+        if (!collapsedGroups.Remove(title))
+            collapsedGroups.Add(title);
+    }
+
+    private bool AllGroupsCollapsed => groups.Count > 0 && groups.All(group => collapsedGroups.Contains(group.Title));
+
+    private void ToggleAllGroups()
+    {
+        if (AllGroupsCollapsed)
+            collapsedGroups.Clear();
+        else
+            foreach (var group in groups)
+                collapsedGroups.Add(group.Title);
+    }
+
+    private ListQueryParameters CurrentQuery(int pageNumber, int pageSize) => new()
+    {
+        PageNumber = pageNumber,
+        PageSize = pageSize,
+        Search = search,
+        IncludeArchived = prefs.IncludeArchived,
+        SortBy = prefs.Sort,
+        SortDescending = prefs.SortDescending,
+        GroupBy = prefs.Group
+    };
+
+    /// <summary>
+    /// The Owner and Account menus fill from the server. When every box is unchecked no list request is made, so
+    /// ask once without a filter, or the menus stay empty and nothing could be checked again.
+    /// </summary>
+    private async Task LoadPickersIfMissingAsync()
+    {
+        if (owners.Count > 0 || accounts.Count > 0)
+            return;
+        var all = await Crm.ListSummaryAsync(CurrentQuery(1, 1), new CrmListFilter());
+        if (all == null)
+            return;
+        owners = all.Owners.Select(choice => (choice.Id, choice.Name)).ToList();
+        accounts = all.Organizations.Select(choice => (choice.Id, choice.Name)).ToList();
+    }
+
+    private async Task ReloadAsync(bool pruned = false)
     {
         // Switches and the search box can start a load while another is still running. Only the newest
         // load may show its rows, or a slow older answer would overwrite the filter the user just chose.
@@ -104,23 +161,65 @@ public partial class Pipeline
         loading = true;
         try
         {
-            var loaded = await Crm.ListAllAsync(
-                search, prefs.IncludeArchived, prefs.StageId, mineOnly: prefs.MineOnly, staleOnly: prefs.StaleOnly, followingOnly: prefs.FollowingOnly);
-            if (version != loadVersion)
-                return;
-            if (loaded.Items == null)
+            if (prefs.MatchesNothing)
             {
-                Snackbar.Add(
-                    loaded.TooManyRows
-                        ? "Too many potentials match to load at once. Narrow the filter."
-                        : "Couldn't load the potentials. Try the filter again.",
-                    Severity.Error);
+                // Every stage is unchecked, so nothing can match. Do not ask the server (no stage filter means all).
+                summary = new CrmListSummaryDto();
+                items = [];
+                groups = [];
+                totalPages = 1;
+                selected.Clear();
+                await LoadPickersIfMissingAsync();
                 return;
             }
 
-            allItems = loaded.Items;
-            BuildChoices();
-            ApplyView();
+            var query = CurrentQuery(currentPage, prefs.PageSize);
+            var filter = prefs.ToFilter(DateTime.Today);
+            var listTask = Crm.ListAsync(query, filter);
+            var summaryTask = Crm.ListSummaryAsync(query, filter);
+            await Task.WhenAll(listTask, summaryTask);
+            if (version != loadVersion)
+                return;
+
+            var response = listTask.Result;
+            var loadedSummary = summaryTask.Result;
+            if (response == null || loadedSummary == null)
+            {
+                Snackbar.Add("Couldn't load the potentials. Try the filter again.", Severity.Error);
+                return;
+            }
+
+            summary = loadedSummary;
+            owners = loadedSummary.Owners.Select(choice => (choice.Id, choice.Name)).ToList();
+            accounts = loadedSummary.Organizations.Select(choice => (choice.Id, choice.Name)).ToList();
+
+            // A saved owner or account that no longer has a potential has nothing to show. Drop it, then load again.
+            var keptOwners = Keep(prefs.OwnerIds, owners);
+            var keptAccounts = Keep(prefs.OrganizationIds, accounts);
+            if (!pruned && (!SameIds(keptOwners, prefs.OwnerIds) || !SameIds(keptAccounts, prefs.OrganizationIds)))
+            {
+                prefs.OwnerIds = keptOwners;
+                prefs.OrganizationIds = keptAccounts;
+                await SavePrefsAsync();
+                await ReloadAsync(pruned: true);
+                return;
+            }
+
+            // A filter that shrinks the result can leave the page number past the end. Go to the last page.
+            if (response.TotalPages > 0 && currentPage > response.TotalPages)
+            {
+                currentPage = response.TotalPages;
+                await ReloadAsync(pruned: true);
+                return;
+            }
+
+            items = response.Items?.ToList() ?? [];
+            totalPages = Math.Max(1, response.TotalPages);
+            groups = CrmListViewRules.Group(items, prefs.Group, stages.Select(stage => stage.CrmStageId).ToList());
+
+            // A row that left the page must not stay selected, or Apply would change rows nobody can see.
+            var visible = items.Select(item => item.PotentialId).ToHashSet(StringComparer.Ordinal);
+            selected.RemoveWhere(id => !visible.Contains(id));
         }
         finally
         {
@@ -129,45 +228,21 @@ public partial class Pipeline
         }
     }
 
-    /// <summary>Owner and account choices come from what the server returned, so every choice has a match.</summary>
-    private void BuildChoices()
+    private static List<string>? Keep(List<string>? ids, IReadOnlyList<(string Key, string Text)> options)
     {
-        owners = CrmListViewRules.BuildChoices(
-            allItems
-                .Where(item => !string.IsNullOrEmpty(item.OwnerUserId))
-                .Select(item => new KeyValuePair<string, string>(item.OwnerUserId!, item.OwnerName ?? item.OwnerUserId!)),
-            knownOwners,
-            prefs.OwnerId);
-        accounts = CrmListViewRules.BuildChoices(
-            allItems
-                .Where(item => !string.IsNullOrEmpty(item.OrganizationId))
-                .Select(item => new KeyValuePair<string, string>(item.OrganizationId!, item.OrganizationName ?? item.OrganizationId!)),
-            knownAccounts,
-            prefs.OrganizationId);
-
-        // A saved owner or account this browser has not seen yet has no name to show. Drop it.
-        if (!string.IsNullOrEmpty(prefs.OwnerId) && prefs.OwnerId != CrmListViewRules.NoOwner
-            && owners.All(pair => pair.Key != prefs.OwnerId))
-            prefs.OwnerId = null;
-        if (!string.IsNullOrEmpty(prefs.OrganizationId) && accounts.All(pair => pair.Key != prefs.OrganizationId))
-            prefs.OrganizationId = null;
+        if (ids is { Count: 0 })
+            return ids; // every box unchecked: keep "none"
+        var known = ids?.Where(id => options.Any(option => option.Key == id)).ToList();
+        return known is { Count: > 0 } ? known : null;
     }
 
-    private void ApplyView()
-    {
-        var order = stages.Select(stage => stage.CrmStageId).ToList();
-        var filtered = CrmListViewRules.Filter(allItems, prefs, DateTime.Today);
-        items = CrmListViewRules.Sort(filtered, prefs.Sort, order);
-        groups = CrmListViewRules.Group(items, prefs.Group, order);
-
-        // A row the filters hide must not stay selected, or Apply would change rows nobody can see.
-        var visible = items.Select(item => item.PotentialId).ToHashSet(StringComparer.Ordinal);
-        selected.RemoveWhere(id => !visible.Contains(id));
-    }
+    private static bool SameIds(List<string>? left, List<string>? right) =>
+        (left ?? []).SequenceEqual(right ?? []);
 
     private async Task OnSearchChanged(string? value)
     {
         search = value;
+        currentPage = 1;
         await ReloadAsync();
     }
 
@@ -186,18 +261,28 @@ public partial class Pipeline
     private static string AccountLine(PotentialListItemDto item)
     {
         var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(item.OrganizationName)) parts.Add(item.OrganizationName!);
+        if (!string.IsNullOrWhiteSpace(item.AccountName)) parts.Add(item.AccountName!);
         if (!string.IsNullOrWhiteSpace(item.ContactName)) parts.Add(item.ContactName!);
         return parts.Count == 0 ? "No account" : string.Join(" · ", parts);
     }
 
-    private string HeadLabel(string label, string sortKey) =>
-        prefs.Sort == sortKey ? label + " ▾" : label;
+    // The arrow is its own non-wrapping span so it can't drop under the header text.
+    private RenderFragment HeadLabel(string label, string sortKey) => builder =>
+    {
+        builder.AddContent(0, label);
+        if (prefs.Sort != sortKey)
+            return;
+        builder.OpenElement(1, "span");
+        builder.AddAttribute(2, "class", "crm-sort-arrow");
+        builder.AddAttribute(3, "aria-hidden", "true");
+        builder.AddContent(4, prefs.SortDescending ? "\u25BC" : "\u25B2");
+        builder.CloseElement();
+    };
 
     private async Task SortBy(string sortKey)
     {
-        prefs.Sort = sortKey;
-        await OnViewChangedAsync();
+        prefs.SortBy(sortKey);
+        await OnChangedAsync();
     }
 
     private bool AllSelected => items.Count > 0 && items.All(item => selected.Contains(item.PotentialId));
@@ -283,7 +368,7 @@ public partial class Pipeline
             var outcome = await response.Content.ReadFromJsonAsync<BulkPotentialsResultDto>();
             var skipped = outcome?.Skipped ?? 0;
             Snackbar.Add(
-                $"{outcome?.Updated ?? 0} updated" + (skipped > 0 ? $", {skipped} skipped (archived or already there)." : "."),
+                $"{outcome?.Updated ?? 0} updated" + (skipped > 0 ? $", {skipped} skipped (archived, already there, or not ready for billing)." : "."),
                 Severity.Success);
             selected.Clear();
             await ReloadAsync();
@@ -296,7 +381,20 @@ public partial class Pipeline
 
     private async Task ExportAsync()
     {
-        var csv = CrmCsvRules.Build(items, DateTime.Today, DateTimeOffset.UtcNow, StaleDaysFor);
+        // The file holds every potential that matches, not just the page on screen.
+        var loaded = await Crm.ListAllAsync(
+            search, prefs.IncludeArchived, prefs.ToFilter(DateTime.Today), prefs.Sort, prefs.Group, prefs.SortDescending);
+        if (loaded.Items == null)
+        {
+            Snackbar.Add(
+                loaded.TooManyRows
+                    ? "Too many potentials match to export at once. Narrow the filter."
+                    : "Couldn't load the potentials to export. Try again.",
+                Severity.Error);
+            return;
+        }
+
+        var csv = CrmCsvRules.Build(loaded.Items, DateTime.Today, DateTimeOffset.UtcNow, StaleDaysFor);
         // A byte order mark lets Excel read the file as UTF-8.
         var bytes = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetPreamble()
             .Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();

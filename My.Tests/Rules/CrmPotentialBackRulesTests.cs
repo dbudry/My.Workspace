@@ -24,6 +24,12 @@ public class CrmPotentialBackRulesTests
     [InlineData("http://evil.example")]
     [InlineData("//evil.example")]
     [InlineData("javascript://alert(1)")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("data:text/html,evil")]
+    [InlineData("mailto:evil@example.com")]
+    [InlineData("\\evil.example")]
+    [InlineData("/\\evil.example")]
+    [InlineData("\\\\evil.example")]
     public void Resolve_rejects_an_off_site_target(string from) =>
         Assert.Equal(CrmPotentialBackRules.Default, CrmPotentialBackRules.Resolve(from));
 }

@@ -34,7 +34,12 @@ public class CreatePotentialDtoValidator : AbstractValidator<CreatePotentialDto>
             .WithMessage("Expected revenue can't be negative.");
 
         RuleFor(x => x.OrganizationId).MaximumLength(450);
+        RuleFor(x => x.DepartmentId).MaximumLength(450);
         RuleFor(x => x.ContactId).MaximumLength(450);
+        RuleFor(x => x.AdditionalContactIds)
+            .Must(ids => ids == null || ids.Count <= CrmPotentialContactRules.MaxAdditional)
+            .WithMessage($"A potential can have at most {CrmPotentialContactRules.MaxAdditional} additional contacts.");
+        RuleForEach(x => x.AdditionalContactIds).MaximumLength(450);
         RuleFor(x => x.RelationshipType).Custom(RelationshipTypeValidation.AddOptionalFailure);
         RuleFor(x => x.Source).MaximumLength(CrmPickListRules.ItemMaxLength);
         RuleFor(x => x.LostReason).MaximumLength(CrmPickListRules.ItemMaxLength);
@@ -93,7 +98,7 @@ public class CreateCrmStageDtoValidator : AbstractValidator<CreateCrmStageDto>
             .WithMessage("Default percent must be a whole number from 0 to 100.");
         RuleFor(x => x.Outcome)
             .Must(outcome => CrmStageRules.TryCanonicalOutcome(outcome, out _))
-            .WithMessage("Outcome must be Open, Closed Won, or Closed Lost.");
+            .WithMessage("Outcome must be Open, Closed Won, Billable, or Closed Lost.");
         RuleFor(x => x.StaleDaysOverride)
             .InclusiveBetween(CrmStaleRules.MinDays, CrmStaleRules.MaxDays)
             .When(x => x.StaleDaysOverride.HasValue)
@@ -231,5 +236,56 @@ internal static class RelationshipTypeValidation
 
         if (!CrmRelationshipTypeRules.IsAllowed(relationshipType, allowed))
             context.AddFailure($"Type must be one of: {string.Join(", ", allowed.Select(type => type.Name))}.");
+    }
+}
+
+public class SaveBillingProfileDtoValidator : AbstractValidator<My.Shared.Dtos.Billing.SaveBillingProfileDto>
+{
+    public SaveBillingProfileDtoValidator()
+    {
+        RuleFor(x => x.PoNumber).MaximumLength(100);
+        RuleFor(x => x.InvoicingMethod).MaximumLength(CrmPickListRules.ItemMaxLength);
+        RuleFor(x => x.BillableContactName).MaximumLength(200);
+        RuleFor(x => x.BillableContactEmail)
+            .MaximumLength(200)
+            .EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.BillableContactEmail))
+            .WithMessage("Billable contact email isn't a valid email address.");
+        RuleFor(x => x.BillableContactPhone).MaximumLength(30);
+    }
+}
+
+public class UploadBillingDocumentDtoValidator : AbstractValidator<My.Shared.Dtos.Billing.UploadBillingDocumentDto>
+{
+    public UploadBillingDocumentDtoValidator()
+    {
+        RuleFor(x => x.Kind).Must(BillingReadinessRules.IsValidKind).WithMessage("Document kind must be Agreement or PurchaseOrder.");
+        RuleFor(x => x.FileName).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.ContentBase64).NotEmpty().WithMessage("File content is required.");
+    }
+}
+
+public class SaveBillingScheduleDtoValidator : AbstractValidator<My.Shared.Dtos.Billing.SaveBillingScheduleDto>
+{
+    public const int MaxItems = 100;
+
+    public SaveBillingScheduleDtoValidator()
+    {
+        RuleFor(x => x.Items).NotNull().Must(items => items == null || items.Count <= MaxItems)
+            .WithMessage($"A billing schedule can have at most {MaxItems} rows.");
+        RuleForEach(x => x.Items).ChildRules(item =>
+        {
+            item.RuleFor(i => i.ExpectedAmount).GreaterThanOrEqualTo(0).WithMessage("Expected amount can't be negative.");
+            item.RuleFor(i => i.Milestone).MaximumLength(200);
+        });
+    }
+}
+
+public class SaveBillingOverrideDtoValidator : AbstractValidator<My.Shared.Dtos.Billing.SaveBillingOverrideDto>
+{
+    public SaveBillingOverrideDtoValidator()
+    {
+        RuleFor(x => x.Reason).MaximumLength(500);
+        RuleFor(x => x.Reason).NotEmpty().When(x => x.Enabled)
+            .WithMessage("Give a reason for the override.");
     }
 }

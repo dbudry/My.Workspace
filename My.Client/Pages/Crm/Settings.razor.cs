@@ -96,8 +96,8 @@ public partial class Settings
         }
     }
 
-    private static bool IsDecisionMaker(CrmRelationshipTypeDto type) =>
-        string.Equals(type.Name?.Trim(), CrmRelationshipTypeRules.DecisionMaker, StringComparison.OrdinalIgnoreCase);
+    // Decision Maker is built in: it can't be renamed or removed.
+    private static bool IsDecisionMaker(CrmRelationshipTypeDto type) => CrmRelationshipTypeRules.IsProtected(type.Name);
 
     private async Task SaveStageAsync(CrmStageDto stage)
     {

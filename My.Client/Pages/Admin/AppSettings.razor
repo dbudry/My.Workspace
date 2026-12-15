@@ -576,6 +576,17 @@
                         page (CRM tab) — this switch only sets the starting point.
                     </MudText>
                 </SectionCard>
+                <SectionCard Title="Billing" Class="mt-4">
+                    <MudSwitch T="bool" Value="crmBillingOverrideEnabled" Label="Let CRM Managers override billing readiness"
+                               Color="Color.Primary" Class="mb-2"
+                               ValueChanged="@((bool v) => crmBillingOverrideEnabled = v)" />
+                    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
+                        On: a CRM Manager can mark a potential as billable without meeting every readiness condition,
+                        by giving a reason on its Billing tab. Off (default): every potential must meet all conditions
+                        before it can move to a Billable stage. Turning this off stops new overrides; overrides already
+                        set stay until a Manager removes them.
+                    </MudText>
+                </SectionCard>
             </MudTabPanel>
         </MudTabs>
 

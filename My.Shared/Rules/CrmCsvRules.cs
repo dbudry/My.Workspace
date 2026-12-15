@@ -9,14 +9,14 @@ public static class CrmCsvRules
 {
     public static readonly IReadOnlyList<string> Headers =
     [
-        "Potential", "Account", "Contact", "Owner", "Stage", "Probability %", "Amount", "Expected Revenue",
+        "Potential", "Account", "Contact", "Owner", "Stage", "Probability %", "Deal Amount", "Forecast Amount",
         "Forecast close", "Next action", "Next action due", "Overdue", "Stale",
         "Source", "Lost reason", "Last activity", "Archived"
     ];
 
     public static readonly IReadOnlyList<string> ReportHeaders =
     [
-        "Account", "Potential", "Description", "Stage", "Probability %", "Amount", "Expected Revenue",
+        "Account", "Potential", "Description", "Stage", "Probability %", "Deal Amount", "Forecast Amount",
         "Closing date", "Status", "Overdue", "Stale"
     ];
 
@@ -39,7 +39,7 @@ public static class CrmCsvRules
             var cells = new[]
             {
                 item.Name,
-                item.OrganizationName,
+                item.AccountName,
                 item.ContactName,
                 item.OwnerName,
                 item.StageName,

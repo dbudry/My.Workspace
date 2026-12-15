@@ -39,12 +39,15 @@ public class CrmActivityRulesTests
         Assert.Empty(CrmActivityRules.Build(null, null, [], [], [], []));
 
     [Fact]
-    public void Long_text_is_cut_to_one_line()
+    public void Long_status_text_is_kept_whole()
     {
-        var preview = CrmActivityRules.Preview("line one\nline two " + new string('x', 300));
-        Assert.DoesNotContain('\n', preview);
-        Assert.True(preview.Length <= CrmActivityRules.PreviewLength);
-        Assert.EndsWith("…", preview);
+        var body = "line one\nline two " + new string('x', 300);
+        var item = Assert.Single(CrmActivityRules.Build(null, null, [], [new PotentialStatusDto
+        {
+            StageName = "Closed Won", Body = body, CreatedAt = DateTimeOffset.UtcNow
+        }], [], []));
+        Assert.EndsWith(body, item.Summary);
+        Assert.DoesNotContain("…", item.Summary);
     }
 }
 

@@ -35,7 +35,7 @@ public partial class CrmFunctions
                 ColorHex = stage.ColorHex,
                 Count = potentials.Count(),
                 Forecast = potentials.Sum(row => (decimal?)row.Amount) ?? 0m,
-                Weighted = potentials.Sum(row => (decimal?)row.ExpectedRevenue) ?? 0m
+                Weighted = potentials.Sum(row => (decimal?)(row.ExpectedRevenue ?? (row.Amount ?? 0m) * row.Probability / 100m)) ?? 0m
             }).ToListAsync();
 
         var stages = rollups.Select(row => new CrmDashboardStageDto
@@ -73,7 +73,7 @@ public partial class CrmFunctions
             row.Outcome,
             row.Amount ?? 0m,
             row.Probability,
-            row.ExpectedRevenue ?? 0m,
+            CrmStageRules.EffectiveForecast(row.Amount, row.Probability, row.ExpectedRevenue),
             row.ExpectedCloseDate,
             row.ActualCloseDate,
             row.CreatedAt,
@@ -93,7 +93,7 @@ public partial class CrmFunctions
             OpenExpectedRevenue = openWeighted,
             OpenCount = openRollups.Sum(row => row.Count),
             OpenForecastRevenue = openRollups.Sum(row => row.Forecast),
-            WonCount = rollups.Where(row => row.Outcome == CrmStageRules.ClosedWon).Sum(row => row.Count),
+            WonCount = rollups.Where(row => CrmStageRules.IsWonLike(row.Outcome)).Sum(row => row.Count),
             LostCount = rollups.Where(row => row.Outcome == CrmStageRules.ClosedLost).Sum(row => row.Count),
             WinRatePercent = CrmMetricsRules.WinRatePercent(metrics),
             AverageDaysToClose = CrmMetricsRules.AverageDaysToClose(metrics),
@@ -129,7 +129,7 @@ public partial class CrmFunctions
         var page = query.PageNumber < 1 ? 1 : query.PageNumber;
 
         var today = TryReadToday(req.Query["today"]) ?? DateTime.UtcNow.Date;
-        var items = await BuildReportRowsAsync(rows, today, (page - 1) * pageSize, pageSize);
+        var items = await BuildReportRowsAsync(rows, today, (page - 1) * pageSize, pageSize, query.SortBy, query.SortDescending);
         return Page(items, total, pageSize, page);
     }
 
@@ -169,33 +169,36 @@ public partial class CrmFunctions
         };
     }
 
-    private sealed record ReportFilter(string? StageId, string? Search, DateTime? FromDate, DateTime? ToDate);
+    private sealed record ReportFilter(IReadOnlyList<string>? StageIds, string? Search, DateTime? FromDate, DateTime? ToDate);
+
+    private static readonly ReportFilter EmptyReportFilter = new(null, null, null, null);
 
     private bool TryParseReportFilter(HttpRequestData req, string? search, out ReportFilter filter, out string? error)
     {
-        var stageId = BlankToNull(req.Query["stage"]);
+        // "stage" is a comma list of stage ids. Missing or blank means every stage.
+        var stageIds = CrmListFilter.Split(req.Query["stage"]);
         if (!TryParseDate(req.Query["from"], out var fromDate, out var fromError))
         {
-            filter = new ReportFilter(null, null, null, null);
+            filter = EmptyReportFilter;
             error = fromError;
             return false;
         }
 
         if (!TryParseDate(req.Query["to"], out var toDate, out var toError))
         {
-            filter = new ReportFilter(null, null, null, null);
+            filter = EmptyReportFilter;
             error = toError;
             return false;
         }
 
         if (fromDate != null && toDate != null && fromDate > toDate)
         {
-            filter = new ReportFilter(null, null, null, null);
+            filter = EmptyReportFilter;
             error = "Closing date range is backwards.";
             return false;
         }
 
-        filter = new ReportFilter(stageId, search, fromDate, toDate);
+        filter = new ReportFilter(stageIds, search, fromDate, toDate);
         error = null;
         return true;
     }
@@ -203,8 +206,7 @@ public partial class CrmFunctions
     private IQueryable<Potential> FilterReportPotentials(ReportFilter filter)
     {
         var rows = db.Potentials.AsNoTracking().Where(potential => !potential.IsArchived);
-        if (filter.StageId != null)
-            rows = rows.Where(potential => potential.CrmStageId == filter.StageId);
+        rows = ApplyStageIds(rows, filter.StageIds);
         if (filter.Search != null)
         {
             var search = filter.Search;
@@ -212,24 +214,53 @@ public partial class CrmFunctions
                 potential.Name.Contains(search)
                 || (potential.Description != null && potential.Description.Contains(search))
                 || db.Organizations.Any(org =>
-                    org.OrganizationId == potential.OrganizationId && org.Name.Contains(search)));
+                    org.OrganizationId == potential.OrganizationId && org.Name.Contains(search))
+                || db.Departments.Any(dept =>
+                    dept.DepartmentId == potential.DepartmentId && dept.Name.Contains(search)));
         }
 
-        if (filter.FromDate != null)
-            rows = rows.Where(potential => (potential.ActualCloseDate ?? potential.ExpectedCloseDate) >= filter.FromDate);
-        if (filter.ToDate != null)
-            rows = rows.Where(potential => (potential.ActualCloseDate ?? potential.ExpectedCloseDate) <= filter.ToDate);
-        return rows;
+        return ApplyClosingRange(rows, filter.FromDate, filter.ToDate);
+    }
+
+    /// <summary>
+    /// Orders report rows by a column key (the client's column keys). An unknown or blank key keeps the default:
+    /// closing date, oldest first, rows with no closing date last. Ties fall back to closing date, then name.
+    /// </summary>
+    internal static IQueryable<Potential> ApplyReportSort(IQueryable<Potential> rows, string? sortBy, bool descending)
+    {
+        IOrderedQueryable<Potential> Order<TKey>(System.Linq.Expressions.Expression<Func<Potential, TKey>> key) =>
+            descending ? rows.OrderByDescending(key) : rows.OrderBy(key);
+
+        IOrderedQueryable<Potential>? first = sortBy switch
+        {
+            "account" => Order(potential => potential.Organization!.Name),
+            "potential" => Order(potential => potential.Name),
+            "description" => Order(potential => potential.Description),
+            "stage" => Order(potential => potential.Stage!.Name),
+            "probability" => Order(potential => potential.Probability),
+            "amount" => Order(potential => potential.Amount),
+            "expectedRevenue" => Order(potential => potential.ExpectedRevenue ?? (potential.Amount ?? 0m) * potential.Probability / 100m),
+            "closingDate" => descending
+                ? rows.OrderBy(potential => (potential.ActualCloseDate ?? potential.ExpectedCloseDate) == null)
+                    .ThenByDescending(potential => potential.ActualCloseDate ?? potential.ExpectedCloseDate)
+                : null,
+            _ => null
+        };
+
+        if (first == null)
+            first = rows.OrderBy(potential => (potential.ActualCloseDate ?? potential.ExpectedCloseDate) == null)
+                .ThenBy(potential => potential.ActualCloseDate ?? potential.ExpectedCloseDate);
+        else if (sortBy != "closingDate")
+            first = first.ThenBy(potential => (potential.ActualCloseDate ?? potential.ExpectedCloseDate) == null)
+                .ThenBy(potential => potential.ActualCloseDate ?? potential.ExpectedCloseDate);
+
+        return first.ThenBy(potential => potential.Name);
     }
 
     private async Task<List<CrmReportRowDto>> BuildReportRowsAsync(
-        IQueryable<Potential> rows, DateTime today, int? skip, int? take)
+        IQueryable<Potential> rows, DateTime today, int? skip, int? take, string? sortBy = null, bool sortDescending = false)
     {
-        var ordered = rows
-            .OrderBy(potential => (potential.ActualCloseDate ?? potential.ExpectedCloseDate) == null)
-            .ThenBy(potential => potential.ActualCloseDate ?? potential.ExpectedCloseDate)
-            .ThenBy(potential => potential.Name)
-            .AsQueryable();
+        var ordered = ApplyReportSort(rows, sortBy, sortDescending);
         if (skip != null)
             ordered = ordered.Skip(skip.Value);
         if (take != null)
@@ -239,16 +270,14 @@ public partial class CrmFunctions
             .Select(potential => new
             {
                 potential.PotentialId,
-                AccountName = db.Organizations
-                    .Where(org => org.OrganizationId == potential.OrganizationId)
-                    .Select(org => org.Name)
+                AccountName = potential.Organization!.Name,
+                DepartmentName = db.Departments
+                    .Where(dept => dept.DepartmentId == potential.DepartmentId)
+                    .Select(dept => dept.Name)
                     .FirstOrDefault(),
                 potential.Name,
                 potential.Description,
-                StageName = db.CrmStages
-                    .Where(stage => stage.CrmStageId == potential.CrmStageId)
-                    .Select(stage => stage.Name)
-                    .FirstOrDefault() ?? "",
+                StageName = potential.Stage!.Name,
                 StageOutcome = potential.Stage!.Outcome,
                 StageColorHex = potential.Stage!.ColorHex,
                 StageStaleDaysOverride = potential.Stage!.StaleDaysOverride,
@@ -273,14 +302,14 @@ public partial class CrmFunctions
         return rawRows.Select(row => new CrmReportRowDto
         {
             PotentialId = row.PotentialId,
-            AccountName = row.AccountName,
+            AccountName = AccountNameRules.Compose(row.AccountName, row.DepartmentName),
             PotentialName = row.Name,
             Description = row.Description,
             StageName = row.StageName,
             StageColorHex = row.StageColorHex,
             Probability = row.Probability,
             Amount = row.Amount,
-            ExpectedRevenue = row.ExpectedRevenue,
+            ExpectedRevenue = CrmStageRules.EffectiveForecast(row.Amount, row.Probability, row.ExpectedRevenue),
             ClosingDate = row.ClosingDate,
             Status = row.Status,
             Overdue = !string.IsNullOrWhiteSpace(row.NextAction) && CrmNextActionRules.IsOverdue(row.NextActionDue, row.StageOutcome, today),

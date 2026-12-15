@@ -1,6 +1,7 @@
 @page "/crm/potential/new"
 @page "/crm/potential/{PotentialId}"
 @attribute [Authorize(Policy = "CrmRead")]
+@using My.Client.Components.Common
 @using My.Client.Components.Organizations
 @using My.Shared.Dtos.Contact
 @using My.Shared.Dtos.Crm
@@ -62,84 +63,14 @@ else
     </MudStack>
     <MudTabs TabPanelsClass="pt-4">
         <MudTabPanel Text="Details">
-            <MudGrid Spacing="2">
+            <MudGrid Spacing="3">
+                <MudItem xs="12" md="@(IsNew ? 12 : 8)">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Deal</MudText>
+                    <MudGrid Spacing="2" Class="mb-4">
                 <MudItem xs="12">
                     <MudTextField @bind-Value="name" Label="Potential name" Required="true" Variant="Variant.Outlined"
                                   Immediate="true" Disabled="@(!canEdit)" />
                 </MudItem>
-                <MudItem xs="12" sm="4">
-                    <MudNumericField T="int" Value="probability" ValueChanged="OnProbabilityChanged" Label="Probability" Variant="Variant.Outlined"
-                                     Min="0" Max="100" HideSpinButtons="true" Disabled="@(!canEdit)" />
-                </MudItem>
-                <MudItem xs="12" sm="4">
-                    <MudNumericField T="decimal?" Value="amount" ValueChanged="OnAmountChanged" Label="Forecast Revenue" Variant="Variant.Outlined"
-                                     Min="0" HideSpinButtons="true" Format="N2"
-                                     Adornment="Adornment.Start" AdornmentText="$" Disabled="@(!canEdit)" />
-                </MudItem>
-                <MudItem xs="12" sm="4" Class="d-flex align-center gap-1">
-                    <MudNumericField T="decimal?" Value="expectedRevenue" ValueChanged="OnExpectedRevenueChanged" Label="Expected Revenue" Variant="Variant.Outlined"
-                                     Min="0" HideSpinButtons="true" Format="N2"
-                                     Adornment="Adornment.Start" AdornmentText="$" Disabled="@(!canEdit)"
-                                     HelperText="@(expectedRevenueIsManual ? "Manually set" : null)" />
-                    @if (canEdit && expectedRevenueIsManual && autoCalculateEnabled)
-                    {
-                        <MudTooltip Text="Reset to auto-calculate">
-                            <MudIconButton Icon="@Icons.Material.Filled.Autorenew" Size="Size.Small" OnClick="ResetExpectedRevenueToAuto" />
-                        </MudTooltip>
-                    }
-                </MudItem>
-                <MudItem xs="12" sm="6">
-                    <MudDatePicker @bind-Date="expectedClose" Label="Forecast Close" Variant="Variant.Outlined" Disabled="@(!canEdit)" />
-                </MudItem>
-                <MudItem xs="12" sm="6">
-                    <MudDatePicker @bind-Date="actualClose" Label="Actual Close" Variant="Variant.Outlined" Disabled="@(!canEdit || !IsClosedStage)" />
-                </MudItem>
-                @if (!IsNew)
-                {
-                    <MudItem xs="12">
-                        @if (canManage)
-                        {
-                            <MudSelect T="string" @bind-Value="ownerUserId" Label="Owner" Variant="Variant.Outlined">
-                                @foreach (var user in crmUsers)
-                                {
-                                    <MudSelectItem T="string" Value="@user.UserId">@user.Name</MudSelectItem>
-                                }
-                            </MudSelect>
-                        }
-                        else
-                        {
-                            <MudTextField Value="@ownerName" Label="Owner" Variant="Variant.Outlined" ReadOnly="true" />
-                        }
-                    </MudItem>
-                }
-                <MudItem xs="12" sm="8">
-                    <MudTextField @bind-Value="nextAction" Label="Next action" Variant="Variant.Outlined" Immediate="true"
-                                  MaxLength="@CrmNextActionRules.TextMaxLength" Disabled="@(!canEdit)" />
-                </MudItem>
-                <MudItem xs="12" sm="4">
-                    <MudDatePicker @bind-Date="nextActionDue" Label="Next action due" Variant="Variant.Outlined" Disabled="@(!canEdit)" />
-                </MudItem>
-                <MudItem xs="12" sm="6">
-                    <MudSelect T="string" @bind-Value="source" Label="Source" Variant="Variant.Outlined"
-                               Clearable="true" Disabled="@(!canEdit)">
-                        @foreach (var item in sources)
-                        {
-                            <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-                @if (IsLostStage)
-                {
-                    <MudItem xs="12" sm="6">
-                        <MudSelect T="string" @bind-Value="lostReason" Label="Lost reason" Variant="Variant.Outlined"
-                                   Required="true" RequiredError="Choose a lost reason." Disabled="@(!canEdit)">
-                            @foreach (var item in lostReasons)
-                            {
-                                <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                }
                 <MudItem xs="12">
                     @if (canEdit)
                     {
@@ -147,13 +78,16 @@ else
                                                   OrganizationIdChanged="OnOrganizationChanged"
                                                   OrganizationName="@organizationName"
                                                   OrganizationNameChanged="OnOrganizationNameChanged"
-                                                  ShowDepartment="false"
+                                                  DepartmentId="@departmentId"
+                                                  DepartmentIdChanged="@(value => departmentId = value)"
+                                                  ShowDepartment="true"
                                                   InputVariant="Variant.Outlined"
-                                                  OrganizationLabel="Account" />
+                                                  OrganizationLabel="Account"
+                                                  DepartmentLabel="Department (optional)" />
                     }
                     else
                     {
-                        <MudTextField Value="@organizationName" Label="Account" Variant="Variant.Outlined" ReadOnly="true" />
+                        <MudTextField Value="@accountName" Label="Account" Variant="Variant.Outlined" ReadOnly="true" />
                     }
                 </MudItem>
                 @if (!string.IsNullOrEmpty(organizationId))
@@ -189,6 +123,14 @@ else
                             </MudSelect>
                         }
                     </MudItem>
+                    @if (!string.IsNullOrEmpty(contactChoice) && contactChoice != NewContactChoice)
+                    {
+                        <MudItem xs="12">
+                            <MultiSelectCheckList Options="AdditionalContactOptions" SelectedKeys="additionalContactIds"
+                                                  SelectedKeysChanged="OnAdditionalContactsChanged" Label="Additional contacts"
+                                                  AllLabel="All contacts" Disabled="@(!canEdit)" />
+                        </MudItem>
+                    }
                     @if (canEditContact && !string.IsNullOrEmpty(contactChoice) && contactChoice != NewContactChoice
                          && contactChoice == savedContactId)
                     {
@@ -252,24 +194,171 @@ else
                         </MudItem>
                     }
                 }
+                    </MudGrid>
+
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Forecast</MudText>
+                    <MudGrid Spacing="2" Class="mb-4">
+                <MudItem xs="12" sm="4">
+                    <MudNumericField T="int" Value="probability" ValueChanged="OnProbabilityChanged" Label="Probability" Variant="Variant.Outlined"
+                                     Min="0" Max="100" HideSpinButtons="true" Disabled="@(!canEdit)" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudNumericField T="decimal?" Value="amount" ValueChanged="OnAmountChanged" Label="Deal Amount" Variant="Variant.Outlined"
+                                     Min="0" HideSpinButtons="true" Format="N2"
+                                     Adornment="Adornment.Start" AdornmentText="$" Disabled="@(!canEdit)" />
+                </MudItem>
+                <MudItem xs="12" sm="4" Class="d-flex align-center gap-1">
+                    <MudNumericField T="decimal?" Value="expectedRevenue" ValueChanged="OnExpectedRevenueChanged" Label="Forecast Amount" Variant="Variant.Outlined"
+                                     Min="0" HideSpinButtons="true" Format="N2"
+                                     Adornment="Adornment.Start" AdornmentText="$" Disabled="@(!canEdit)"
+                                     HelperText="@ExpectedRevenueHelper" />
+                    @if (canEdit && expectedRevenueIsManual)
+                    {
+                        <MudTooltip Text="Reset to Deal Amount x Probability">
+                            <MudIconButton Icon="@Icons.Material.Filled.Autorenew" Size="Size.Small" OnClick="ResetExpectedRevenueToAuto" />
+                        </MudTooltip>
+                    }
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="expectedClose" Label="Forecast Close" Variant="Variant.Outlined" Disabled="@(!canEdit)" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudDatePicker @bind-Date="actualClose" Label="Actual Close" Variant="Variant.Outlined" Disabled="@(!canEdit || !IsClosedStage)" />
+                </MudItem>
+                    </MudGrid>
+
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Ownership and next step</MudText>
+                    <MudGrid Spacing="2" Class="mb-4">
+                @if (!IsNew)
+                {
+                    <MudItem xs="12">
+                        @if (canManage)
+                        {
+                            <MudSelect T="string" @bind-Value="ownerUserId" Label="Owner" Variant="Variant.Outlined">
+                                @foreach (var user in OwnerChoices)
+                                {
+                                    <MudSelectItem T="string" Value="@user.UserId">@user.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else
+                        {
+                            <MudTextField Value="@ownerName" Label="Owner" Variant="Variant.Outlined" ReadOnly="true" />
+                        }
+                    </MudItem>
+                }
+                <MudItem xs="12" sm="6">
+                    <MudSelect T="string" @bind-Value="source" Label="Source" Variant="Variant.Outlined"
+                               Clearable="true" Disabled="@(!canEdit)">
+                        @foreach (var item in sources)
+                        {
+                            <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                @if (IsLostStage)
+                {
+                    <MudItem xs="12" sm="6">
+                        <MudSelect T="string" @bind-Value="lostReason" Label="Lost reason" Variant="Variant.Outlined"
+                                   Required="true" RequiredError="Choose a lost reason." Disabled="@(!canEdit)">
+                            @foreach (var item in lostReasons)
+                            {
+                                <MudSelectItem T="string" Value="@item">@item</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+                }
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="nextAction" Label="Next action" Variant="Variant.Outlined" Immediate="true"
+                                  MaxLength="@CrmNextActionRules.TextMaxLength" Disabled="@(!canEdit)" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudDatePicker @bind-Date="nextActionDue" Label="Next action due" Variant="Variant.Outlined" Disabled="@(!canEdit)" />
+                </MudItem>
+                    </MudGrid>
+
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Description</MudText>
+                    <MudGrid Spacing="2">
                 <MudItem xs="12">
                     <CountedTextArea Value="@description" ValueChanged="@(value => description = value)"
                                      Label="Description" MaxLength="@CreatePotentialDtoValidator.DescriptionMaxLength"
                                      Disabled="@(!canEdit)" />
                 </MudItem>
+                    </MudGrid>
+
+                    @if (!IsNew)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-3">
+                            Created @createdLabel@(string.IsNullOrWhiteSpace(createdByName) ? "" : $" by {createdByName}")
+                            · Modified @modifiedLabel@(string.IsNullOrWhiteSpace(modifiedByName) ? "" : $" by {modifiedByName}")
+                        </MudText>
+                    }
+                </MudItem>
                 @if (!IsNew)
                 {
-                    <MudItem xs="12" sm="6">
-                        <MudTextField Value="@createdLabel" Label="Created" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <MudTextField Value="@createdByName" Label="Created By" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <MudTextField Value="@modifiedLabel" Label="Modified" Variant="Variant.Outlined" ReadOnly="true" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <MudTextField Value="@modifiedByName" Label="Modified By" Variant="Variant.Outlined" ReadOnly="true" />
+                    <MudItem xs="12" md="4">
+                    <MudPaper Outlined="true" Class="pa-3">
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+                            <MudText Typo="Typo.subtitle2">Status</MudText>
+                            <MudSpacer />
+                            <MudButton Size="Size.Small" Variant="Variant.Text" OnClick="ShowStatusHistoryAsync">View full history</MudButton>
+                        </MudStack>
+                        @if (canEdit)
+                        {
+                            <MudTextField @bind-Value="statusBody" Label="Add a status" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          Immediate="true" Lines="2" MaxLength="@CreatePotentialDtoValidator.DescriptionMaxLength" />
+                            <MudStack Row="true" Class="mt-1 mb-2" AlignItems="AlignItems.Center">
+                                <MudDatePicker @bind-Date="statusDate" Label="Date" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                           Disabled="saving" OnClick="AddStatusAsync">Add</MudButton>
+                            </MudStack>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">Recorded under @CurrentStageName.</MudText>
+                        }
+                        @if (statuses.Count > 0)
+                        {
+                            <div class="d-flex flex-wrap my-2" style="gap:4px;">
+                                <MudChip T="string" Size="Size.Small" Variant="@(string.IsNullOrEmpty(statusStageFilter) ? Variant.Filled : Variant.Outlined)"
+                                         OnClick="@(() => statusStageFilter = null)">All (@statuses.Count)</MudChip>
+                                @foreach (var group in StatusStageCounts)
+                                {
+                                    var id = group.StageId;
+                                    <MudChip T="string" Size="Size.Small" Variant="@(statusStageFilter == id ? Variant.Filled : Variant.Outlined)"
+                                             OnClick="@(() => statusStageFilter = id)">@group.StageName (@group.Count)</MudChip>
+                                }
+                            </div>
+                            <div class="d-flex align-center mb-1">
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@(statusNewestFirst ? "Newest first" : "Oldest first")</MudText>
+                                <MudIconButton Icon="@(statusNewestFirst ? Icons.Material.Filled.ArrowDownward : Icons.Material.Filled.ArrowUpward)"
+                                               Size="Size.Small" title="Change date order" aria-label="Change date order"
+                                               OnClick="@(() => statusNewestFirst = !statusNewestFirst)" />
+                            </div>
+                            @if (PanelStatusGroups.Count == 0)
+                            {
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                                    No statuses under @statusFilterStageName yet. Choose All to see the other stages.
+                                </MudText>
+                            }
+                            @foreach (var group in PanelStatusGroups)
+                            {
+                                <div class="mb-3" style="@($"border-left:3px solid {StageColor(group.StageId)}; background-color:{StageColor(group.StageId)}1F; padding:4px 8px; border-radius:4px;")">
+                                    <MudText Typo="Typo.subtitle2">@group.StageName (@group.Items.Count)</MudText>
+                                    @foreach (var status in group.Items)
+                                    {
+                                        <div class="mb-2">
+                                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                                @status.StatusDate.ToString("yyyy-MM-dd")@(string.IsNullOrWhiteSpace(status.CreatedByName) ? "" : $" · {status.CreatedByName}")
+                                            </MudText>
+                                            <MudText Typo="Typo.body2">@status.Body</MudText>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">No statuses yet.</MudText>
+                        }
+                    </MudPaper>
                     </MudItem>
                 }
             </MudGrid>
@@ -287,50 +376,12 @@ else
                         @foreach (var item in ActivityItems)
                         {
                             <MudTimelineItem Color="@ActivityColor(item.Kind)" Size="Size.Small">
-                                <MudText Typo="Typo.body2">@item.Summary</MudText>
+                                <MudText Typo="Typo.body2" Style="white-space:pre-wrap; overflow-wrap:anywhere;">@item.Summary</MudText>
                                 <MudText Typo="Typo.caption">@item.At.LocalDateTime.ToString("yyyy-MM-dd HH:mm")@(string.IsNullOrWhiteSpace(item.By) ? "" : $" · {item.By}")</MudText>
                             </MudTimelineItem>
                         }
                     </MudTimeline>
                 }
-            </MudTabPanel>
-            <MudTabPanel Text="Status">
-                @if (canEdit)
-                {
-                    <MudGrid Spacing="2" Class="mb-3">
-                        <MudItem xs="12" sm="8">
-                            <MudTextField @bind-Value="statusBody" Label="Status" Variant="Variant.Outlined" Immediate="true"
-                                          MaxLength="@CreatePotentialDtoValidator.DescriptionMaxLength" />
-                        </MudItem>
-                        <MudItem xs="12" sm="4">
-                            <MudDatePicker @bind-Date="statusDate" Label="Date" Variant="Variant.Outlined" />
-                        </MudItem>
-                        <MudItem xs="12">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="saving" OnClick="AddStatusAsync">Add status</MudButton>
-                        </MudItem>
-                    </MudGrid>
-                }
-                <MudSimpleTable Dense="true" Hover="true">
-                    <thead>
-                        <tr>
-                            <th>Date</th>
-                            <th>Stage</th>
-                            <th>Status</th>
-                            <th>By</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var status in StageStatuses)
-                        {
-                            <tr>
-                                <td>@status.StatusDate.ToString("yyyy-MM-dd")</td>
-                                <td>@status.StageName</td>
-                                <td>@status.Body</td>
-                                <td>@status.CreatedByName</td>
-                            </tr>
-                        }
-                    </tbody>
-                </MudSimpleTable>
             </MudTabPanel>
             <MudTabPanel Text="Discussion">
                 @if (canPost)
@@ -488,5 +539,11 @@ else
                 </MudSimpleTable>
                 }
             </MudTabPanel>
+        @if (!IsNew && CrmStageRules.IsWonLike(stages.FirstOrDefault(item => item.CrmStageId == stageId)?.Outcome))
+        {
+            <MudTabPanel Text="Billing">
+                <BillingPanel PotentialId="@PotentialId" CanEdit="canEdit" CanManage="canManage" Contacts="contacts" OrganizationId="@organizationId" OnContactAdded="LoadContactsAsync" />
+            </MudTabPanel>
+        }
     </MudTabs>
 }

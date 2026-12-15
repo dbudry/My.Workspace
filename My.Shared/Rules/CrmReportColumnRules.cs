@@ -19,8 +19,8 @@ public static class CrmReportColumnRules
             return knownKeys.ToList();
 
         var known = knownKeys.ToHashSet();
-        var ordered = savedOrder.Where(known.Contains).ToList();
-        var seen = ordered.ToHashSet();
+        var seen = new HashSet<string>();
+        var ordered = savedOrder.Where(key => known.Contains(key) && seen.Add(key)).ToList();
         ordered.AddRange(knownKeys.Where(k => !seen.Contains(k)));
         return ordered;
     }

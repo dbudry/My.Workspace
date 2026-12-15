@@ -58,6 +58,13 @@ namespace My.DAL.Models
         public Organization? Organization { get; set; }
 
         /// <summary>
+        /// Optional department inside <see cref="OrganizationId"/>, shown with it as the account ("Sample Org - Planning").
+        /// Stored without a foreign key, like <see cref="ContactId"/>. Delete paths clear it.
+        /// </summary>
+        [MaxLength(450)]
+        public string? DepartmentId { get; set; }
+
+        /// <summary>
         /// Contact id, stored without a foreign key. SQL Server cannot SET NULL on both
         /// this and <see cref="OrganizationId"/> while contacts cascade from the organization.
         /// Delete paths clear the value before the contact row goes away.
@@ -80,6 +87,9 @@ namespace My.DAL.Models
         public ICollection<CrmDiscussion> Discussions { get; set; } = new List<CrmDiscussion>();
 
         public ICollection<CrmAttachment> Attachments { get; set; } = new List<CrmAttachment>();
+
+        /// <summary>Contacts besides <see cref="ContactId"/>, in display order.</summary>
+        public ICollection<PotentialContact> AdditionalContacts { get; set; } = new List<PotentialContact>();
 
         public ICollection<CrmFollow> Follows { get; set; } = new List<CrmFollow>();
     }

@@ -37,6 +37,7 @@ public class CrmCsvRulesTests
             {
                 Name = "Sample, Inc renewal",
                 OrganizationName = "Sample Org",
+                AccountName = "Sample Org - Planning",
                 StageName = "Proposal",
                 StageOutcome = CrmStageRules.Open,
                 Probability = 50,
@@ -52,8 +53,8 @@ public class CrmCsvRulesTests
         var lines = CrmCsvRules.Build(items, Today, Now, _ => 14).Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
 
         Assert.Equal(2, lines.Length);
-        Assert.StartsWith("Potential,Account,Contact,Owner,Stage,Probability %,Amount,Expected Revenue,", lines[0]);
-        Assert.Contains("\"Sample, Inc renewal\",Sample Org,,,Proposal,50,1234.50,617.25,2026-12-15,Call,2026-11-01,Yes,Yes", lines[1]);
+        Assert.StartsWith("Potential,Account,Contact,Owner,Stage,Probability %,Deal Amount,Forecast Amount,", lines[0]);
+        Assert.Contains("\"Sample, Inc renewal\",Sample Org - Planning,,,Proposal,50,1234.50,617.25,2026-12-15,Call,2026-11-01,Yes,Yes", lines[1]);
     }
 
     [Fact]

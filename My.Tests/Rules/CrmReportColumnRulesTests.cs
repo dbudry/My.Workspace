@@ -27,6 +27,10 @@ public class CrmReportColumnRulesTests
         Assert.Equal(["b", "a", "c"], CrmReportColumnRules.NormalizeOrder(Known, ["b", "a"]));
 
     [Fact]
+    public void NormalizeOrder_collapses_a_duplicate_key_already_in_the_saved_order() =>
+        Assert.Equal(["a", "b", "c"], CrmReportColumnRules.NormalizeOrder(Known, ["a", "a", "b"]));
+
+    [Fact]
     public void Move_swaps_with_the_neighbor_in_the_given_direction()
     {
         var order = new List<string> { "a", "b", "c" };

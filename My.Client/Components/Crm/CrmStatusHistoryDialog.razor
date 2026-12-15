@@ -1,0 +1,58 @@
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Row="true" Spacing="2" Class="mb-3" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+            <MudTextField T="string" @bind-Value="search" Label="Search" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Immediate="true" DebounceInterval="300" Style="width:16rem;" />
+            <MudSelect T="string" @bind-Value="stageId" Label="Stage" Variant="Variant.Outlined" Margin="Margin.Dense"
+                       Dense="true" Clearable="true" Style="width:14rem;">
+                @foreach (var stage in StageCounts)
+                {
+                    <MudSelectItem T="string" Value="@stage.StageId">@stage.StageName (@stage.Count)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudStack>
+        @if (Rows.Count == 0)
+        {
+            <MudText Typo="Typo.body2">No statuses match.</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Hover="true">
+                <thead>
+                    <tr><th>Date</th><th>Stage</th><th>Status</th><th>By</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var status in Rows)
+                    {
+                        <tr>
+                            <td>@status.StatusDate.ToString("yyyy-MM-dd")</td>
+                            <td>@status.StageName</td>
+                            <td>@status.Body</td>
+                            <td>@status.CreatedByName</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public List<PotentialStatusDto> Statuses { get; set; } = new();
+
+    private string? search;
+    private string? stageId;
+
+    private List<PotentialStatusDto> Rows => CrmStatusRules.Filter(Statuses, stageId, search);
+    private List<(string StageId, string StageName, int Count)> StageCounts => CrmStatusRules.StageCounts(Statuses);
+
+    private void Close() => MudDialog.Close();
+}

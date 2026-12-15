@@ -37,6 +37,7 @@ namespace My.Client.Pages.Admin
         private bool allowUserTeamReports = TymeUserTeamReportsRules.DefaultEnabled;
         private bool crmReminderEmailsEnabled = CrmReminderRules.DefaultEnabled;
         private bool crmFollowSystemDefault = CrmFollowRules.DefaultSystemDefault;
+        private bool crmBillingOverrideEnabled = CrmBillingOverrideRules.DefaultEnabled;
         private bool allowManagerTimeCorrection = true;
         private string managerCorrectionMode = "Alias";
 
@@ -162,6 +163,9 @@ namespace My.Client.Pages.Admin
 
                     var crmFollowDefaultVal = settings.FirstOrDefault(s => s.Key == Constants.SettingKeys.CrmFollowSystemDefault);
                     crmFollowSystemDefault = CrmFollowRules.IsSystemDefault(crmFollowDefaultVal?.Value);
+
+                    var crmBillingOverrideVal = settings.FirstOrDefault(s => s.Key == Constants.SettingKeys.CrmBillingOverrideEnabled);
+                    crmBillingOverrideEnabled = CrmBillingOverrideRules.IsEnabled(crmBillingOverrideVal?.Value);
 
                     var userTeamReportsVal = settings.FirstOrDefault(s => s.Key == Constants.SettingKeys.TymeAllowUserTeamReports);
                     allowUserTeamReports = TymeUserTeamReportsRules.IsEnabled(userTeamReportsVal?.Value);
@@ -496,6 +500,12 @@ namespace My.Client.Pages.Admin
                         Key = Constants.SettingKeys.CrmFollowSystemDefault,
                         Value = crmFollowSystemDefault.ToString().ToLower(),
                         Description = "Are CRM users following potentials by default."
+                    },
+                    new()
+                    {
+                        Key = Constants.SettingKeys.CrmBillingOverrideEnabled,
+                        Value = crmBillingOverrideEnabled.ToString().ToLower(),
+                        Description = "When enabled, a CRM Manager may override billing readiness on a potential."
                     },
                     new()
                     {

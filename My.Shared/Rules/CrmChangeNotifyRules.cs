@@ -49,8 +49,8 @@ public static class CrmChangeNotifyRules
         Add("Description", before.Description, after.Description);
         Add("Stage", before.StageName, after.StageName);
         Add("Probability", FormatPercent(before.Probability), FormatPercent(after.Probability));
-        Add("Amount", FormatMoney(before.Amount), FormatMoney(after.Amount));
-        Add("Expected Revenue", FormatMoney(before.ExpectedRevenue), FormatMoney(after.ExpectedRevenue));
+        Add("Deal Amount", FormatMoney(before.Amount), FormatMoney(after.Amount));
+        Add("Forecast Amount", FormatMoney(before.ExpectedRevenue), FormatMoney(after.ExpectedRevenue));
         Add("Expected Close Date", FormatDate(before.ExpectedCloseDate), FormatDate(after.ExpectedCloseDate));
         Add("Next Action", before.NextAction, after.NextAction);
         Add("Next Action Due", FormatDate(before.NextActionDue), FormatDate(after.NextActionDue));
@@ -70,4 +70,29 @@ public static class CrmChangeNotifyRules
         value.HasValue ? value.Value.ToString("C0", CultureInfo.GetCultureInfo("en-US")) : "(none)";
 
     private static string FormatDate(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy-MM-dd") : "(none)";
+
+    /// <summary>
+    /// Who to notify about a potential edit, as plain booleans the caller resolves to actual
+    /// emails: a newly assigned owner always gets their own email regardless of follow/notify
+    /// preferences, while the "general" notify (current owner + followers) only includes the
+    /// owner when they didn't just make the edit themselves and weren't just notified as the new
+    /// owner. The editor never gets emailed about their own edit.
+    /// </summary>
+    public readonly record struct NotifyRecipientPlan(bool NotifyNewOwner, bool NotifyOwnerInGeneralBatch);
+
+    public static NotifyRecipientPlan BuildRecipientPlan(string editorUserId, string? ownerUserId, string? previousOwnerUserId) =>
+        BuildRecipientPlan(editorUserId, ownerUserId,
+            ownerChanged: !string.Equals(previousOwnerUserId, ownerUserId, StringComparison.Ordinal));
+
+    /// <summary>Same as the 3-id overload, but for a caller that already knows whether the owner
+    /// changed (e.g. it used that fact to decide whether to look up owner names) - takes the bool
+    /// instead of recomputing it from the raw ids.</summary>
+    public static NotifyRecipientPlan BuildRecipientPlan(string editorUserId, string? ownerUserId, bool ownerChanged)
+    {
+        var hasOwner = !string.IsNullOrEmpty(ownerUserId);
+        var ownerIsEditor = string.Equals(ownerUserId, editorUserId, StringComparison.Ordinal);
+        return new NotifyRecipientPlan(
+            NotifyNewOwner: hasOwner && ownerChanged && !ownerIsEditor,
+            NotifyOwnerInGeneralBatch: hasOwner && !ownerChanged && !ownerIsEditor);
+    }
 }
