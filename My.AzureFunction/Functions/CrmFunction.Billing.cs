@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using My.DAL.Models;
 using My.Functions.Authorization;
 using My.Functions.Helpers;
@@ -221,7 +222,8 @@ public partial class CrmFunctions
         }
         catch
         {
-            await TryDeleteDriveFileAsync(access.Token!, driveFileId);
+            if (await TryDeleteDriveFileAsync(access.Token!, driveFileId) != null)
+                logger.LogWarning("CRM Drive file {FileId} could not be removed after its billing document failed to save.", driveFileId);
             throw;
         }
 

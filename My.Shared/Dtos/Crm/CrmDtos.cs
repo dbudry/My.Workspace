@@ -329,6 +329,8 @@ public class BulkPotentialsResultDto
 {
     public int Updated { get; set; }
     public int Skipped { get; set; }
+    /// <summary>How many of the skipped potentials were left in place because they are not ready for billing.</summary>
+    public int BillingBlocked { get; set; }
 }
 
 /// <summary>Moves a potential to another stage from the pipeline board.</summary>

@@ -45,17 +45,6 @@ namespace My.Functions.Helpers
         }
 
         /// <summary>
-        /// Same as <see cref="LoadAsync"/> but for a set of user ids (Reports team view).
-        /// Empty <paramref name="userIds"/> returns an empty list without hitting SQL.
-        /// </summary>
-        /// <param name="pageNumber">
-        /// 1-based page of <see cref="Constants.API.Analytics.TeamReportsPageSize"/> rows,
-        /// used only for the bounded-range, no-ProjectId case ("all employees" +
-        /// a wide date range). The caller (GetTeamReportsAsync) pages across HTTP requests
-        /// instead of this method looping internally, so one call here stays a single fast
-        /// query and can't risk the (host-wide, left at default) functionTimeout.
-        /// </param>
-        /// <summary>
         /// The filter shared by <see cref="LoadForUsersAsync"/> and
         /// <see cref="CountForUsersAsync"/> — kept in one place so the displayed total can
         /// never drift from what the paged rows actually match. No Include/OrderBy/paging —
@@ -77,6 +66,17 @@ namespace My.Functions.Helpers
                     && (projectId == null || t.ProjectId == projectId));
         }
 
+        /// <summary>
+        /// Same as <see cref="LoadAsync"/> but for a set of user ids (Reports team view).
+        /// Empty <paramref name="userIds"/> returns an empty list without hitting SQL.
+        /// </summary>
+        /// <param name="pageNumber">
+        /// 1-based page of <see cref="Constants.API.Analytics.TeamReportsPageSize"/> rows,
+        /// used only for the bounded-range, no-ProjectId case ("all employees" +
+        /// a wide date range). The caller (GetTeamReportsAsync) pages across HTTP requests
+        /// instead of this method looping internally, so one call here stays a single fast
+        /// query and can't risk the (host-wide, left at default) functionTimeout.
+        /// </param>
         internal static async Task<List<TrackedTask>> LoadForUsersAsync(
             ApplicationDbContext db,
             IReadOnlyCollection<string> userIds,

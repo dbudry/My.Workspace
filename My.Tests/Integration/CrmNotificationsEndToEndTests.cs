@@ -187,4 +187,25 @@ public class CrmNotificationsEndToEndTests
         Assert.True(email.Body.IndexOf(overdue.Name, StringComparison.Ordinal) < email.Body.IndexOf(dueToday.Name, StringComparison.Ordinal));
         Assert.Contains(overdue.PotentialId, email.Body);
     }
+
+    [SqlServerFact]
+    public async Task A_board_move_emails_the_followers_and_a_bulk_owner_change_emails_the_new_owner()
+    {
+        using var mail = new FakeAcsServer();
+        await using var world = await CrmWorld.CreateAsync();
+        await world.SetSettingAsync(Constants.SettingKeys.CrmFollowSystemDefault, "false");
+        var potential = await world.CreatePotentialAsync(world.Editor, "Moves and hands over");
+        await world.Harness.CrmAsync("SetCrmFollow", world.Reader, "PUT", $"/api/crmpotentials/{potential.PotentialId}/follow",
+            new SetCrmFollowDto { IsFollowing = true }, potential.PotentialId);
+
+        await world.MoveAsync(world.Editor, potential.PotentialId, world.Proposal.CrmStageId);
+        var moved = Assert.Single(mail.Sent);
+        Assert.Equal([world.Reader.Email], moved.To);
+        Assert.Contains("Stage", moved.Body);
+
+        var bulk = await world.Harness.CrmAsync("BulkUpdateCrmPotentials", world.Manager, "POST", "/api/crmpotentialsbulk",
+            new BulkUpdatePotentialsDto { PotentialIds = [potential.PotentialId], OwnerUserId = world.Analyst.Id });
+        Assert.Equal(200, bulk.Status);
+        Assert.Contains(mail.Sent, email => email.To.SequenceEqual([world.Analyst.Email]) && email.Subject.Contains("you're now the owner"));
+    }
 }
