@@ -15,6 +15,8 @@ namespace My.Client.Services
         private readonly NavigationManager _navigation;
         private UserSettingsDto? _cachedSettings;
         private bool _autoDetectInProgress;
+        private TimeZoneInfo? _cachedTimeZoneInfo;
+        private string? _cachedTimeZoneInfoSourceId;
 
         public event Action? OnSettingsChanged;
 
@@ -132,9 +134,22 @@ namespace My.Client.Services
 
         /// <summary>
         /// Returns the user's configured timezone as a TimeZoneInfo, falling back to UTC.
+        /// Memoized against the TimeZone id it was resolved from — UserTimeZoneRules.Resolve
+        /// does a TimeZoneInfo.FindSystemTimeZoneById lookup that's cheap once but was being
+        /// called per date conversion across the app (a 40k-row team report alone drove this
+        /// into the hundreds of thousands of calls). Self-invalidates when the id changes
+        /// (UpdateSettingsAsync / InvalidateCache), so no separate change subscription needed.
         /// </summary>
-        public TimeZoneInfo GetTimeZoneInfo() =>
-            UserTimeZoneRules.Resolve(_cachedSettings?.TimeZone);
+        public TimeZoneInfo GetTimeZoneInfo()
+        {
+            var id = _cachedSettings?.TimeZone;
+            if (_cachedTimeZoneInfo == null || !string.Equals(_cachedTimeZoneInfoSourceId, id, StringComparison.Ordinal))
+            {
+                _cachedTimeZoneInfo = UserTimeZoneRules.Resolve(id);
+                _cachedTimeZoneInfoSourceId = id;
+            }
+            return _cachedTimeZoneInfo;
+        }
 
         /// <summary>
         /// Converts a UTC DateTime (DB/API) to the user's configured timezone wall clock.

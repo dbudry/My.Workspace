@@ -1,0 +1,210 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+<div @ref="_root"
+     class="@ClassName"
+     data-max-length="@MaxLength"
+     data-placeholder="@Placeholder"
+     style="position: relative;">
+    @if (!string.IsNullOrWhiteSpace(Label))
+    {
+        <span class="mention-textarea__label">@Label</span>
+    }
+    <div @ref="_editor"
+         class="mention-textarea__surface"
+         role="textbox"
+         aria-multiline="true"
+         aria-label="@AriaLabel"
+         data-placeholder="@Placeholder"
+         contenteditable="@(Disabled ? "false" : "true")"></div>
+
+    @if (_overlayOpen)
+    {
+        <MudPaper Class="mention-overlay" Style="@($"left:{_overlayLeft}px; top:{_overlayTop}px;")" Elevation="4"
+                  @onmousedown:preventDefault="true">
+            @if (_filtered.Count == 0)
+            {
+                <div class="mention-overlay__empty">No matching users</div>
+            }
+            else
+            {
+                <MudList T="string" Dense="true" Class="mention-overlay__list">
+                    @for (var i = 0; i < _filtered.Count; i++)
+                    {
+                        var index = i;
+                        var user = _filtered[index];
+                        <MudListItem T="string"
+                                     Class="@("mention-overlay__item" + (index == _selectedIndex ? " mention-overlay__item--selected" : ""))"
+                                     OnClick="@(() => SelectMentionAsync(user))">
+                            @user.Name
+                        </MudListItem>
+                    }
+                </MudList>
+            }
+        </MudPaper>
+    }
+</div>
+
+@code {
+    private ElementReference _root;
+    private ElementReference _editor;
+    private DotNetObjectReference<MentionTextArea>? _self;
+    private bool _attached;
+    private string? _lastPushed;
+    private List<string> _lastMentionIds = new();
+
+    private bool _overlayOpen;
+    private double _overlayLeft;
+    private double _overlayTop;
+    private int _selectedIndex;
+    private List<CrmUserDto> _filtered = new();
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public List<string> MentionedUserIds { get; set; } = new();
+    [Parameter] public EventCallback<List<string>> MentionedUserIdsChanged { get; set; }
+    [Parameter] public List<CrmUserDto> Users { get; set; } = new();
+    [Parameter] public int MaxLength { get; set; } = 2000;
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool Error { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? Label { get; set; }
+
+    private string ClassName
+    {
+        get
+        {
+            var cls = "mention-textarea";
+            if (Disabled) cls += " mention-textarea--disabled";
+            if (Error) cls += " mention-textarea--error";
+            if (!string.IsNullOrWhiteSpace(Label)) cls += " mention-textarea--labeled";
+            if (!string.IsNullOrEmpty(Class)) cls += " " + Class;
+            return cls;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (!_attached)
+            {
+                _self ??= DotNetObjectReference.Create(this);
+                _attached = await Js.InvokeAsync<bool>("mentionTextArea.attach", _root, _self);
+                if (_attached)
+                    await Js.InvokeVoidAsync("mentionTextArea.setText", _root, Value ?? "");
+                _lastPushed = Value;
+                return;
+            }
+
+            if (!string.Equals(Value, _lastPushed, StringComparison.Ordinal))
+            {
+                await Js.InvokeVoidAsync("mentionTextArea.setText", _root, Value ?? "");
+                _lastPushed = Value;
+            }
+            else
+            {
+                await Js.InvokeVoidAsync("mentionTextArea.layout", _root);
+            }
+        }
+        catch (JSException)
+        {
+            // bUnit / script not loaded.
+        }
+    }
+
+    [JSInvokable]
+    public async Task NotifyContent(string text, string[] mentionIds)
+    {
+        _lastPushed = text;
+        if (!string.Equals(Value, text, StringComparison.Ordinal))
+            await ValueChanged.InvokeAsync(text);
+
+        var ids = mentionIds.ToList();
+        if (!ids.SequenceEqual(_lastMentionIds))
+        {
+            _lastMentionIds = ids;
+            await MentionedUserIdsChanged.InvokeAsync(ids);
+        }
+    }
+
+    [JSInvokable]
+    public void OnMentionQuery(string query, double left, double top)
+    {
+        _overlayOpen = true;
+        _overlayLeft = left;
+        _overlayTop = top;
+        _selectedIndex = 0;
+        _filtered = CrmMentionRules.FilterUsers(Users, query).Take(8).ToList();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnMentionClosed()
+    {
+        _overlayOpen = false;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnMentionKey(string key)
+    {
+        if (!_overlayOpen || _filtered.Count == 0)
+        {
+            if (key == "Escape")
+            {
+                _overlayOpen = false;
+                StateHasChanged();
+            }
+            return;
+        }
+
+        switch (key)
+        {
+            case "ArrowDown":
+                _selectedIndex = (_selectedIndex + 1) % _filtered.Count;
+                StateHasChanged();
+                break;
+            case "ArrowUp":
+                _selectedIndex = (_selectedIndex - 1 + _filtered.Count) % _filtered.Count;
+                StateHasChanged();
+                break;
+            case "Enter":
+            case "Tab":
+                await SelectMentionAsync(_filtered[_selectedIndex]);
+                break;
+            case "Escape":
+                _overlayOpen = false;
+                StateHasChanged();
+                break;
+        }
+    }
+
+    private async Task SelectMentionAsync(CrmUserDto user)
+    {
+        _overlayOpen = false;
+        await Js.InvokeVoidAsync("mentionTextArea.insertMention", _root, user.UserId, user.Name);
+    }
+
+    public async Task ClearAsync()
+    {
+        _lastMentionIds = new();
+        await Js.InvokeVoidAsync("mentionTextArea.clear", _root);
+    }
+
+    public async Task FocusAsync()
+    {
+        await Js.InvokeVoidAsync("mentionTextArea.focus", _root);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _self?.Dispose();
+        _self = null;
+        await ValueTask.CompletedTask;
+    }
+}

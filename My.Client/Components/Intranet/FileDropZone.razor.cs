@@ -11,6 +11,7 @@ public partial class FileDropZone : IAsyncDisposable
     [Parameter] public string Title { get; set; } = "Upload a file";
     [Parameter] public string? Description { get; set; }
     [Parameter] public string? Accept { get; set; }
+    [Parameter] public bool Multiple { get; set; }
     [Parameter] public EventCallback<InputFileChangeEventArgs> OnFileSelected { get; set; }
     [Parameter] public EventCallback<FileDropPayload> OnFileReady { get; set; }
 

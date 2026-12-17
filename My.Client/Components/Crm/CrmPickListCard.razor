@@ -1,0 +1,115 @@
+@using System.Net.Http.Json
+@using MudBlazor
+@using My.Client.Extensions
+@using My.Client.Services
+@using My.Shared.Rules
+@inject CrmService Crm
+@inject ISnackbar Snackbar
+
+<SectionCard Title="@Title">
+    @if (!string.IsNullOrWhiteSpace(Help))
+    {
+        <MudText Typo="Typo.body2" Class="mb-2">@Help</MudText>
+    }
+    <SettingsAddRow>
+        <MudTextField @bind-Value="newName" Label="Name" Class="settings-field-grow"
+                      Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                      MaxLength="@CrmPickListRules.ItemMaxLength" Disabled="@busy" />
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="settings-add-button"
+                   Disabled="@busy" OnClick="AddAsync">Add</MudButton>
+    </SettingsAddRow>
+    <SettingsListTable>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in rows)
+            {
+                <tr @key="row">
+                    <td>
+                        <MudTextField @bind-Value="row.Name" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                      MaxLength="@CrmPickListRules.ItemMaxLength" Disabled="@busy" />
+                    </td>
+                    <td class="settings-list-actions">
+                        <SettingsRowActions Disabled="@busy" OnSave="SaveAsync" OnRemove="@(() => RemoveAsync(row))" />
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </SettingsListTable>
+</SectionCard>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Route { get; set; } = "";
+    /// <summary>Singular word used in messages, for example "lost reason".</summary>
+    [Parameter, EditorRequired] public string Noun { get; set; } = "";
+    [Parameter] public string? Help { get; set; }
+
+    private sealed class Row
+    {
+        public string Name { get; set; } = "";
+    }
+
+    private List<Row> rows = new();
+    private string newName = "";
+    private bool busy;
+
+    protected override async Task OnInitializedAsync() => await ReloadAsync();
+
+    private async Task ReloadAsync()
+    {
+        var items = await Crm.PickListAsync(Route) ?? new();
+        rows = items.Select(item => new Row { Name = item }).ToList();
+    }
+
+    private async Task AddAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newName))
+        {
+            Snackbar.Add("Name is required.", Severity.Warning);
+            return;
+        }
+
+        rows.Add(new Row { Name = newName.Trim() });
+        newName = "";
+        await SaveAsync();
+    }
+
+    private async Task RemoveAsync(Row row)
+    {
+        rows.Remove(row);
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        try
+        {
+            var response = await Crm.SavePickListAsync(Route, rows.Select(row => row.Name));
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync();
+                Snackbar.Add(ApiErrorBodyRules.Format(body, $"Couldn't save the {Noun} list."), Severity.Error);
+                await ReloadAsync();
+                return;
+            }
+
+            var saved = await response.Content.ReadFromJsonAsync<List<string>>() ?? new();
+            rows = saved.Select(item => new Row { Name = item }).ToList();
+            Snackbar.Add($"{char.ToUpperInvariant(Noun[0])}{Noun[1..]} list saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.AddApiError(ex, $"Couldn't save the {Noun} list.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

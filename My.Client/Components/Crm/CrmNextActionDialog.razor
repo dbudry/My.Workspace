@@ -1,0 +1,48 @@
+@using My.Shared.Dtos.Crm
+@using My.Shared.Rules
+
+<MudDialog>
+    <DialogContent>
+        <MudText Class="mb-3">Next action for "@PotentialName"</MudText>
+        <MudTextField T="string" @bind-Value="text" Label="Next action" Variant="Variant.Outlined"
+                      MaxLength="@CrmNextActionRules.TextMaxLength" Immediate="true" Class="mb-3" />
+        <MudDatePicker Date="due" DateChanged="@(value => due = value)" Label="Due date" Variant="Variant.Outlined"
+                       Clearable="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Disabled="@string.IsNullOrWhiteSpace(CurrentNextAction)" OnClick="Clear">Clear next action</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                   Disabled="@string.IsNullOrWhiteSpace(text)" OnClick="Submit">Save</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public string PotentialName { get; set; } = "";
+    /// <summary>The next action the potential has now, if any.</summary>
+    [Parameter] public string? CurrentNextAction { get; set; }
+    [Parameter] public DateTime? CurrentDue { get; set; }
+
+    private string? text;
+    private DateTime? due;
+
+    protected override void OnInitialized()
+    {
+        text = CurrentNextAction;
+        due = CurrentDue;
+    }
+
+    private void Submit() =>
+        MudDialog.Close(DialogResult.Ok(new SetNextActionDto
+        {
+            NextAction = text?.Trim(),
+            NextActionDue = due?.Date
+        }));
+
+    private void Clear() => MudDialog.Close(DialogResult.Ok(new SetNextActionDto()));
+
+    private void Cancel() => MudDialog.Cancel();
+}

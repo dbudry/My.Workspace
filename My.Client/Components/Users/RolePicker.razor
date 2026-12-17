@@ -116,13 +116,14 @@
     // Constants.Roles.Assignable() — then by role rank within each scope.
     private static readonly string[] ScopeOrder =
     {
-        string.Empty, Constants.Scopes.Intranet, Constants.Scopes.Organizations, Constants.Scopes.Tyme, Constants.Scopes.Expenses
+        string.Empty, Constants.Scopes.Intranet, Constants.Scopes.Organizations, Constants.Scopes.Tyme,
+        Constants.Scopes.Expenses, Constants.Scopes.Crm
     };
 
     private static readonly string[] RoleRank =
     {
         Constants.Roles.UserAccess, Constants.Roles.Navigation,
-        Constants.Roles.Manager, Constants.Roles.Editor, Constants.Roles.User, Constants.Roles.Admin
+        Constants.Roles.Manager, Constants.Roles.Editor, Constants.Roles.User, Constants.Roles.Analyst, Constants.Roles.Admin
     };
 
     private static string RoleSortKey(string role)

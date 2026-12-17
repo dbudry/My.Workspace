@@ -336,6 +336,24 @@
                                 </MudCardContent>
                             </MudCard>
                             break;
+                        case DashboardLayoutRules.CrmFollowing:
+                            <MudCard>
+                                <MudCardHeader>
+                                    <CardHeaderContent>
+                                        <MudText Typo="Typo.h6">CRM following</MudText>
+                                    </CardHeaderContent>
+                                    <CardHeaderActions>
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
+                                                   OnClick="@(() => Navigation.NavigateTo("crm"))">
+                                            Open CRM
+                                        </MudButton>
+                                    </CardHeaderActions>
+                                </MudCardHeader>
+                                <MudCardContent>
+                                    <CrmFollowingWidget />
+                                </MudCardContent>
+                            </MudCard>
+                            break;
                     }
                     </div>
                 </div>
@@ -349,6 +367,11 @@
     {
         @if (isArranging)
         {
+            <div style="min-width:12rem;">
+                <MultiSelectCheckList Options="@WidgetPickerOptions" SelectedKeys="@VisibleWidgetIds"
+                                      SelectedKeysChanged="OnVisibleWidgetIdsChangedAsync"
+                                      Label="Widgets" AllLabel="All widgets" ShowSearch="false" />
+            </div>
             <MudButton Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small"
                        OnClick="ResetLayoutAsync">
                 Reset
@@ -361,10 +384,10 @@
         }
         else
         {
-            <MudTooltip Text="Arrange dashboard">
+            <MudTooltip Text="Manage Widgets">
                 <MudIconButton Variant="Variant.Text" Color="Color.Inherit" Size="Size.Small"
                                Icon="@Icons.Material.Filled.DashboardCustomize"
-                               aria-label="Arrange"
+                               aria-label="Manage Widgets"
                                OnClick="ToggleArrangeAsync" />
             </MudTooltip>
         }

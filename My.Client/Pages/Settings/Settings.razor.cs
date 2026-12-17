@@ -48,6 +48,9 @@ namespace My.Client.Pages.Settings
         private bool isGoogleBusy;
         private string? googleError;
         private bool hasExpensesAccess;
+        private bool hasCrmAccess;
+        private bool? crmFollowPersonalDefault;
+        private bool crmNotifyOnFollowedActivity = true;
         private bool hasExpenseSignature;
         private string expenseHomeStreet = "";
         private string expenseHomeCityLine = "";
@@ -105,6 +108,7 @@ namespace My.Client.Pages.Settings
             SetPageTitle?.Invoke("Settings");
             hasExpensesAccess = Constants.Roles.HasScopedAccess(
                 authState.User, Constants.Scopes.Expenses);
+            hasCrmAccess = Constants.Roles.HasCrmRead(authState.User);
 
             await Theme.InitAsync();
             Theme.Changed += OnThemeChanged;
@@ -171,6 +175,8 @@ namespace My.Client.Pages.Settings
             expenseDefaultCurrency = ExpenseCurrencyRules.OptionalCode(settings.ExpenseDefaultCurrencyCode) ?? "";
             expenseEditorView = ExpenseCurrencyRules.NormalizeView(settings.ExpenseEditorView);
             expenseCurrencyLayout = ExpenseCurrencyRules.NormalizeLayout(settings.ExpenseCurrencyLayout);
+            crmFollowPersonalDefault = settings.CrmFollowPersonalDefault;
+            crmNotifyOnFollowedActivity = settings.CrmNotifyOnFollowedActivity;
         }
 
         private async Task LoadExpenseCurrenciesAsync()
@@ -260,6 +266,30 @@ namespace My.Client.Pages.Settings
 
         private Task PersistDebounced() => PersistPreferenceAsync(debounce: true);
 
+        private string CrmFollowPersonalDefaultOption => crmFollowPersonalDefault switch
+        {
+            true => "follow",
+            false => "unfollow",
+            null => "inherit"
+        };
+
+        private Task SetCrmFollowPersonalDefaultOption(string value)
+        {
+            crmFollowPersonalDefault = value switch
+            {
+                "follow" => true,
+                "unfollow" => false,
+                _ => null
+            };
+            return PersistNow();
+        }
+
+        private Task SetCrmNotifyOnFollowedActivity(bool value)
+        {
+            crmNotifyOnFollowedActivity = value;
+            return PersistNow();
+        }
+
         private Task PersistTimeZone()
         {
             if (!IsSelectableTimeZone(selectedTimeZone))
@@ -348,7 +378,9 @@ namespace My.Client.Pages.Settings
                 ExpenseHomeAddress = ExpenseReportRules.CombineHomeAddress(expenseHomeStreet, expenseHomeCityLine, expenseHomeCountry),
                 ExpenseDefaultCurrencyCode = ExpenseCurrencyRules.OptionalCode(expenseDefaultCurrency),
                 ExpenseEditorView = expenseEditorView,
-                ExpenseCurrencyLayout = expenseCurrencyLayout
+                ExpenseCurrencyLayout = expenseCurrencyLayout,
+                CrmFollowPersonalDefault = crmFollowPersonalDefault,
+                CrmNotifyOnFollowedActivity = crmNotifyOnFollowedActivity
             };
         }
 

@@ -326,6 +326,29 @@
             }
         </SectionCard>
             </MudTabPanel>
+            @if (hasCrmAccess)
+            {
+                <MudTabPanel Text="CRM" Icon="@Icons.Material.Filled.Handshake">
+                    <SectionCard Title="Following">
+                        <MudText Typo="Typo.body2" Class="mb-2" Style="color: var(--mud-palette-text-secondary);">
+                            Your default for new potentials you haven't chosen for individually. You can still
+                            follow or unfollow any specific potential from its page.
+                        </MudText>
+                        <MudRadioGroup T="string" Value="CrmFollowPersonalDefaultOption" ValueChanged="SetCrmFollowPersonalDefaultOption">
+                            <MudRadio T="string" Value="@("inherit")" Color="Color.Primary">Use the workspace default</MudRadio>
+                            <MudRadio T="string" Value="@("follow")" Color="Color.Primary">Follow new potentials by default</MudRadio>
+                            <MudRadio T="string" Value="@("unfollow")" Color="Color.Primary">Don't follow by default</MudRadio>
+                        </MudRadioGroup>
+                    </SectionCard>
+                    <SectionCard Title="Notifications" Class="mt-4">
+                        <MudSwitch T="bool" Value="crmNotifyOnFollowedActivity" ValueChanged="SetCrmNotifyOnFollowedActivity"
+                                   Label="Email me about discussion posts on potentials I follow" Color="Color.Primary" Class="mb-1" />
+                        <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
+                            Being tagged in a discussion always emails you, regardless of this setting.
+                        </MudText>
+                    </SectionCard>
+                </MudTabPanel>
+            }
             @if (hasExpensesAccess)
             {
                 <MudTabPanel Text="Expenses" Icon="@Icons.Material.Filled.ReceiptLong">

@@ -1,0 +1,15 @@
+.stage-color-swatch {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background-color: var(--swatch-color);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid transparent;
+}
+
+.stage-color-swatch-selected {
+    border-color: var(--mud-palette-text-primary);
+}

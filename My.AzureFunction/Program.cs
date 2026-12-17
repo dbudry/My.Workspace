@@ -89,6 +89,7 @@ var host = new HostBuilder()
         services.AddSingleton<TymeSubmitMailer>();
         // Scoped: they depend on the DbContext (per-request).
         services.AddScoped<SubmissionGridService>();
+        services.AddScoped<CrmReminderService>();
         services.AddScoped<TymeSubmitNotifier>();
         services.AddScoped<UnsubmittedReminderService>();
         // Scoped because it depends on the DbContext (per-request).
@@ -147,6 +148,14 @@ var host = new HostBuilder()
         // worker's console output actually matches what host.json intends.
         logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
         logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+
+        // The Azure SDK's HTTP pipeline (Azure.Core) logs every request/response at
+        // Information by default. The GoogleCalendar ImportQueue trigger polls Azurite
+        // every 2s (host.json queues.maxPollingInterval), so this alone was flooding
+        // the console every 2 seconds. Same fix as EF Core above - host.json's
+        // "Azure.Core": "Warning" only quiets the host relay, not this worker process.
+        logging.AddFilter("Azure.Core", LogLevel.Warning);
+        logging.AddFilter("Azure", LogLevel.Warning);
     })
     .Build();
 
@@ -210,6 +219,24 @@ if (host.Services.GetService<IHostEnvironment>()?.IsDevelopment() == true)
         finally
         {
             bgSw.Stop();
+        }
+    });
+
+    // Azurite starts with no queues. Without this, the GoogleCalendarImportQueue trigger's
+    // listener logs a 404 QueueNotFound on every poll until something enqueues a message
+    // (which self-heals via GoogleCalendarImportQueue.SendOrCreateAsync) - pure log noise on
+    // a fresh local storage emulator, never hit in Azure where the queue already exists.
+    _ = Task.Run(async () =>
+    {
+        try
+        {
+            var queueService = host.Services.GetRequiredService<QueueServiceClient>();
+            await queueService.GetQueueClient(My.Shared.Constants.Constants.API.GoogleCalendar.ImportQueue)
+                .CreateIfNotExistsAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[STARTUP] WARNING: could not pre-create the local import queue: {ex.Message}");
         }
     });
 }

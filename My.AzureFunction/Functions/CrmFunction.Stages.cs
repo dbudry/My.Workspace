@@ -30,7 +30,9 @@ public partial class CrmFunctions
                 Name = stage.Name,
                 DefaultProbability = stage.DefaultProbability,
                 Outcome = stage.Outcome,
-                SortOrder = stage.SortOrder
+                SortOrder = stage.SortOrder,
+                StaleDaysOverride = stage.StaleDaysOverride,
+                ColorHex = stage.ColorHex
             })
             .ToListAsync();
         return new OkObjectResult(stages);
@@ -47,7 +49,7 @@ public partial class CrmFunctions
         var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, createStageValidator);
         if (error != null) return error;
         if (!CrmStageRules.TryCanonicalOutcome(dto!.Outcome, out var outcome))
-            return new BadRequestObjectResult("Outcome must be Open, Closed Won, or Closed Lost.");
+            return new BadRequestObjectResult("Outcome must be Open, Closed Won, Billable, or Closed Lost.");
         if (await StageNameTakenAsync(dto.Name, null))
             return new BadRequestObjectResult($"A stage named \"{dto.Name.Trim()}\" already exists.");
 
@@ -58,7 +60,9 @@ public partial class CrmFunctions
             Name = dto.Name.Trim(),
             DefaultProbability = dto.DefaultProbability,
             Outcome = outcome,
-            SortOrder = maxOrder + 1
+            SortOrder = maxOrder + 1,
+            StaleDaysOverride = dto.StaleDaysOverride,
+            ColorHex = dto.ColorHex
         };
         db.CrmStages.Add(stage);
         await db.SaveChangesAsync();
@@ -76,7 +80,7 @@ public partial class CrmFunctions
         var (dto, error) = await RequestValidator.ReadJsonAndValidateAsync(req, updateStageValidator);
         if (error != null) return error;
         if (!CrmStageRules.TryCanonicalOutcome(dto!.Outcome, out var outcome))
-            return new BadRequestObjectResult("Outcome must be Open, Closed Won, or Closed Lost.");
+            return new BadRequestObjectResult("Outcome must be Open, Closed Won, Billable, or Closed Lost.");
 
         var stage = await db.CrmStages.FirstOrDefaultAsync(row => row.CrmStageId == dto.CrmStageId);
         if (stage == null)
@@ -84,9 +88,21 @@ public partial class CrmFunctions
         if (await StageNameTakenAsync(dto.Name, stage.CrmStageId))
             return new BadRequestObjectResult($"A stage named \"{dto.Name.Trim()}\" already exists.");
 
+        var outcomeChanged = !string.Equals(stage.Outcome, outcome, StringComparison.Ordinal);
+        var potentialsInStage = outcomeChanged && await db.Potentials.AnyAsync(CrmPotentialQueries.InStage(stage.CrmStageId));
+        if (CrmStageRules.OutcomeChangeBlocked(outcomeChanged, potentialsInStage))
+        {
+            return new ObjectResult("Cannot change the outcome of a stage that potentials are in. Move them to another stage first.")
+            {
+                StatusCode = 409
+            };
+        }
+
         stage.Name = dto.Name.Trim();
         stage.DefaultProbability = dto.DefaultProbability;
         stage.Outcome = outcome;
+        stage.StaleDaysOverride = dto.StaleDaysOverride;
+        stage.ColorHex = dto.ColorHex;
         await db.SaveChangesAsync();
         return new OkObjectResult(ToStageDto(stage));
     }
@@ -173,6 +189,8 @@ public partial class CrmFunctions
         Name = stage.Name,
         DefaultProbability = stage.DefaultProbability,
         Outcome = stage.Outcome,
-        SortOrder = stage.SortOrder
+        SortOrder = stage.SortOrder,
+        StaleDaysOverride = stage.StaleDaysOverride,
+        ColorHex = stage.ColorHex
     };
 }

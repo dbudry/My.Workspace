@@ -364,4 +364,52 @@ public class DashboardLayoutRulesTests
         Assert.Equal(12, saved.Single(w => w.Id == DashboardLayoutRules.ProjectMix).Columns);
         Assert.Equal(4, saved.Single(w => w.Id == DashboardLayoutRules.Favorites).Row);
     }
+
+    [Fact]
+    public void VisibleWidgetIds_excludes_hidden_and_ignores_unavailable_hidden_ids()
+    {
+        var available = new[] { DashboardLayoutRules.Crm, DashboardLayoutRules.CrmFollowing, DashboardLayoutRules.Favorites };
+        var hidden = new HashSet<string> { DashboardLayoutRules.CrmFollowing, DashboardLayoutRules.ProjectMix };
+
+        var visible = DashboardLayoutRules.VisibleWidgetIds(available, hidden);
+
+        Assert.Equal(
+            new[] { DashboardLayoutRules.Crm, DashboardLayoutRules.Favorites },
+            visible);
+    }
+
+    [Fact]
+    public void HiddenWidgetIds_is_empty_when_selection_is_null()
+    {
+        var available = new[] { DashboardLayoutRules.Crm, DashboardLayoutRules.Favorites };
+
+        var hidden = DashboardLayoutRules.HiddenWidgetIds(available, visible: null);
+
+        Assert.Empty(hidden);
+    }
+
+    [Fact]
+    public void HiddenWidgetIds_is_the_complement_of_the_chosen_visible_set()
+    {
+        var available = new[] { DashboardLayoutRules.Crm, DashboardLayoutRules.CrmFollowing, DashboardLayoutRules.Favorites };
+
+        var hidden = DashboardLayoutRules.HiddenWidgetIds(available, visible: [DashboardLayoutRules.Crm]);
+
+        Assert.Equal(
+            new HashSet<string> { DashboardLayoutRules.CrmFollowing, DashboardLayoutRules.Favorites },
+            hidden);
+    }
+
+    [Fact]
+    public void HiddenWidgetIds_keeps_previously_hidden_widgets_that_are_not_available()
+    {
+        var available = new[] { DashboardLayoutRules.Favorites };
+        var previouslyHidden = new HashSet<string> { DashboardLayoutRules.CrmFollowing };
+
+        var hiddenAfterEdit = DashboardLayoutRules.HiddenWidgetIds(available, visible: [DashboardLayoutRules.Favorites], previouslyHidden);
+        var hiddenAfterShowAll = DashboardLayoutRules.HiddenWidgetIds(available, visible: null, previouslyHidden);
+
+        Assert.Equal(new HashSet<string> { DashboardLayoutRules.CrmFollowing }, hiddenAfterEdit);
+        Assert.Equal(new HashSet<string> { DashboardLayoutRules.CrmFollowing }, hiddenAfterShowAll);
+    }
 }

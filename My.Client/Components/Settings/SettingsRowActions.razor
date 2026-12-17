@@ -15,7 +15,7 @@
     @if (ShowSave)
     {
         <MudTooltip Text="Save">
-            <MudIconButton Icon="@Icons.Material.Filled.Save" Size="Size.Small"
+            <MudIconButton Icon="@Icons.Material.Filled.Save" Size="Size.Small" Color="Color.Primary"
                            aria-label="Save" Disabled="@Disabled"
                            OnClick="@(() => OnSave.InvokeAsync())" />
         </MudTooltip>

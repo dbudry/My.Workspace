@@ -11,7 +11,7 @@
     <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">Drag and drop, click to browse, or paste an image (Ctrl+V)</MudText>
 </div>
 
-<InputFile id="@_inputId" OnChange="HandleInputChangeAsync" accept="@Accept" style="display: none;" />
+<InputFile id="@_inputId" OnChange="HandleInputChangeAsync" accept="@Accept" multiple="@Multiple" style="display: none;" />
 
 <style>
     .file-drop-zone {

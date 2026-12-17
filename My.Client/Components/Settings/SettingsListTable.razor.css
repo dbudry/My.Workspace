@@ -20,3 +20,18 @@
     width: 11rem;
     white-space: nowrap;
 }
+
+/* Stage row grew to 6 columns (Color, Stale after) and can overflow narrower
+   viewports. Pin the Save/Remove actions to the right of the scroll container
+   so they stay reachable without scrolling all the way across. */
+.settings-list-table ::deep .mud-table-container {
+    overflow-x: auto;
+}
+
+.settings-list-table ::deep td.settings-list-actions,
+.settings-list-table ::deep th.settings-list-actions {
+    position: sticky;
+    right: 0;
+    background: var(--mud-palette-surface);
+    z-index: 1;
+}

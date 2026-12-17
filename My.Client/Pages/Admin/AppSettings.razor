@@ -552,6 +552,42 @@
                     }
                 </SectionCard>
             </MudTabPanel>
+
+            <MudTabPanel Text="CRM" Icon="@Icons.Material.Filled.Handshake">
+                <SectionCard Title="Reminder emails">
+                    <MudSwitch T="bool" Value="crmReminderEmailsEnabled" Label="Email owners about due next actions"
+                               Color="Color.Primary" Class="mb-2"
+                               ValueChanged="@((bool v) => crmReminderEmailsEnabled = v)" />
+                    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
+                        When enabled, each potential owner gets one email a day (13:00 UTC) listing their open potentials
+                        with a next action due today or overdue. Off by default. Email must be configured on the server.
+                    </MudText>
+                </SectionCard>
+                <SectionCard Title="Following" Class="mt-4">
+                    <MudSwitch T="bool" Value="crmFollowSystemDefault" Label="Start every CRM user following every potential"
+                               Color="Color.Primary" Class="mb-2"
+                               ValueChanged="@((bool v) => crmFollowSystemDefault = v)" />
+                    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
+                        Following a potential does two things: it shows up on that user's "CRM following" dashboard
+                        tile, and they get emailed when someone posts a discussion on it. On: every CRM user starts
+                        out following every potential, until they unfollow one or change their own default. Off:
+                        nobody follows anything until they choose to follow it. Either way, each user can follow or
+                        unfollow any specific potential from its page, and set their own default on their Settings
+                        page (CRM tab) — this switch only sets the starting point.
+                    </MudText>
+                </SectionCard>
+                <SectionCard Title="Billing" Class="mt-4">
+                    <MudSwitch T="bool" Value="crmBillingOverrideEnabled" Label="Let CRM Managers override billing readiness"
+                               Color="Color.Primary" Class="mb-2"
+                               ValueChanged="@((bool v) => crmBillingOverrideEnabled = v)" />
+                    <MudText Typo="Typo.caption" Style="color: var(--mud-palette-text-secondary);">
+                        On: a CRM Manager can mark a potential as billable without meeting every readiness condition,
+                        by giving a reason on its Billing tab. Off (default): every potential must meet all conditions
+                        before it can move to a Billable stage. Turning this off stops new overrides; overrides already
+                        set stay until a Manager removes them.
+                    </MudText>
+                </SectionCard>
+            </MudTabPanel>
         </MudTabs>
 
         <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveSettings"

@@ -1,0 +1,129 @@
+.mention-textarea {
+    position: relative;
+    box-sizing: border-box;
+    min-height: 80px;
+    padding: 6px 12px;
+    font-size: 1rem;
+    line-height: 1.375;
+    color: var(--mud-palette-text-primary);
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: var(--mud-default-borderradius);
+    min-width: 0;
+    width: 100%;
+}
+
+.mention-textarea:focus-within {
+    border-color: var(--mud-palette-primary);
+    outline: none;
+}
+
+.mention-textarea--error {
+    border-color: var(--mud-palette-error);
+}
+
+.mention-textarea--disabled {
+    opacity: 0.7;
+    pointer-events: none;
+}
+
+.mention-textarea__surface {
+    display: flow-root;
+    outline: none;
+    min-height: 4.5rem;
+    padding-right: 2.4rem;
+    padding-bottom: 1.15rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.mention-textarea > .mention-textarea__counter,
+.mention-textarea ::deep .mention-textarea__counter {
+    position: absolute;
+    right: 3px;
+    bottom: 2px;
+    box-sizing: border-box;
+    line-height: 1;
+    text-align: right;
+    font-size: 0.6875rem;
+    color: var(--mud-palette-text-secondary);
+    pointer-events: none;
+    user-select: none;
+}
+
+.mention-textarea--over .mention-textarea__counter {
+    color: var(--mud-palette-error);
+}
+
+.mention-textarea--empty:not(:focus-within) .mention-textarea__surface::after {
+    content: attr(data-placeholder);
+    color: var(--mud-palette-text-disabled);
+}
+
+.mention-textarea__label {
+    position: absolute;
+    top: 0;
+    left: 10px;
+    transform: translateY(-50%);
+    padding: 0 4px;
+    font-size: 0.75rem;
+    line-height: 1;
+    font-weight: 400;
+    color: var(--mud-palette-text-secondary);
+    background: var(--mud-palette-surface);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.mention-textarea:focus-within .mention-textarea__label {
+    color: var(--mud-palette-primary);
+}
+
+.mention-textarea--error .mention-textarea__label {
+    color: var(--mud-palette-error);
+}
+
+/* The chip rendered inline for a confirmed, valid mention — contenteditable="false" so it's an
+   atomic unit the browser can't partially edit. The highlighted fill is the "this tag is valid"
+   signal the user asked for. */
+.mention-textarea__surface ::deep .mention-chip {
+    display: inline-block;
+    background: color-mix(in srgb, var(--mud-palette-primary) 16%, transparent);
+    color: var(--mud-palette-primary);
+    border-radius: 4px;
+    padding: 0 4px;
+    font-weight: 500;
+    user-select: none;
+    cursor: default;
+}
+
+/* MudPaper/MudList/MudListItem render their own root elements internally, which never carry
+   this component's scope attribute — ::deep is required or these rules silently never match. */
+.mention-textarea ::deep .mention-overlay {
+    position: absolute;
+    z-index: 20;
+    min-width: 200px;
+    max-width: 280px;
+    max-height: 240px;
+    overflow-y: auto;
+    border-radius: var(--mud-default-borderradius);
+}
+
+.mention-textarea ::deep .mention-overlay__list {
+    padding: 4px 0;
+}
+
+.mention-textarea ::deep .mention-overlay__item {
+    cursor: pointer;
+}
+
+.mention-textarea ::deep .mention-overlay__item--selected {
+    background: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+}
+
+.mention-overlay__empty {
+    padding: 8px 12px;
+    font-size: 0.8125rem;
+    color: var(--mud-palette-text-secondary);
+}

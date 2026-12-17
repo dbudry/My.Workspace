@@ -135,6 +135,16 @@ namespace My.DAL.Models
         [MaxLength(64)]
         public string? ExpenseSignatureMime { get; set; }
 
+        /// <summary>
+        /// This user's own override of the system-wide CRM follow default. Null = inherit the
+        /// system default. Only usable (and shown in the UI) when <c>CrmFollowOverrideAllowed</c>
+        /// is on. See <c>CrmFollowRules.EffectiveFollow</c>.
+        /// </summary>
+        public bool? CrmFollowPersonalDefault { get; set; }
+
+        /// <summary>When true (default), email this user about discussion posts on potentials they follow.</summary>
+        public bool CrmNotifyOnFollowedActivity { get; set; } = true;
+
         public ApplicationUser User { get; set; } = null!;
     }
 }

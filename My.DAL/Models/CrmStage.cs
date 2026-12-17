@@ -20,5 +20,12 @@ namespace My.DAL.Models
         public string Outcome { get; set; } = null!;
 
         public int SortOrder { get; set; }
+
+        /// <summary>Null uses the module's default "Stale potentials" days.</summary>
+        public int? StaleDaysOverride { get; set; }
+
+        /// <summary>One of <c>CrmStageColorRules.Palette</c>'s hex values, or null for no color.</summary>
+        [MaxLength(7)]
+        public string? ColorHex { get; set; }
     }
 }

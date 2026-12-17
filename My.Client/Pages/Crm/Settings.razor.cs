@@ -18,7 +18,8 @@ public partial class Settings
     private bool busy;
     private List<CrmStageDto> stages = new();
     private List<CrmRelationshipTypeDto> relationshipTypes = new();
-    private List<CrmNotifyUserDto> notifyUsers = new();
+    private int staleDays = CrmStaleRules.DefaultDays;
+    private bool autoCalculateExpectedRevenue = true;
     private string newStageName = "";
     private int newStagePercent;
     private string newStageOutcome = CrmStageRules.Open;
@@ -35,28 +36,28 @@ public partial class Settings
     {
         stages = await Crm.StagesAsync() ?? new();
         relationshipTypes = await Crm.RelationshipTypesAsync() ?? new();
-        notifyUsers = await Crm.NotifyUsersAsync() ?? new();
+        staleDays = await Crm.StaleDaysAsync();
+        autoCalculateExpectedRevenue = await Crm.AutoCalculateExpectedRevenueAsync();
     }
 
-    private async Task SaveNotifyUsersAsync()
+    private async Task SaveAutoCalculateAsync()
     {
         busy = true;
         try
         {
-            var response = await Crm.SaveNotifyUsersAsync(notifyUsers.Where(user => user.Selected).Select(user => user.UserId));
+            var response = await Crm.SaveAutoCalculateExpectedRevenueAsync(autoCalculateExpectedRevenue);
             if (!response.IsSuccessStatusCode)
             {
-                Snackbar.Add(await ReadMessage(response, "Couldn't save discussion email recipients."), Severity.Error);
-                notifyUsers = await Crm.NotifyUsersAsync() ?? notifyUsers;
+                Snackbar.Add(await ReadMessage(response, "Couldn't save the auto-calculate setting."), Severity.Error);
+                autoCalculateExpectedRevenue = await Crm.AutoCalculateExpectedRevenueAsync();
                 return;
             }
 
-            notifyUsers = await response.Content.ReadFromJsonAsync<List<CrmNotifyUserDto>>() ?? notifyUsers;
-            Snackbar.Add("Discussion email recipients saved.", Severity.Success);
+            Snackbar.Add("Auto-calculate setting saved.", Severity.Success);
         }
         catch (Exception ex)
         {
-            Snackbar.AddApiError(ex, "Couldn't save discussion email recipients.");
+            Snackbar.AddApiError(ex, "Couldn't save the auto-calculate setting.");
         }
         finally
         {
@@ -64,8 +65,39 @@ public partial class Settings
         }
     }
 
-    private static bool IsDecisionMaker(CrmRelationshipTypeDto type) =>
-        string.Equals(type.Name?.Trim(), CrmRelationshipTypeRules.DecisionMaker, StringComparison.OrdinalIgnoreCase);
+    private async Task SaveStaleDaysAsync()
+    {
+        if (staleDays < CrmStaleRules.MinDays || staleDays > CrmStaleRules.MaxDays)
+        {
+            Snackbar.Add($"Days must be between {CrmStaleRules.MinDays} and {CrmStaleRules.MaxDays}.", Severity.Warning);
+            return;
+        }
+
+        busy = true;
+        try
+        {
+            var response = await Crm.SaveStaleDaysAsync(staleDays);
+            if (!response.IsSuccessStatusCode)
+            {
+                Snackbar.Add(await ReadMessage(response, "Couldn't save the stale days."), Severity.Error);
+                staleDays = await Crm.StaleDaysAsync();
+                return;
+            }
+
+            Snackbar.Add("Stale days saved.", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.AddApiError(ex, "Couldn't save the stale days.");
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    // Decision Maker is built in: it can't be renamed or removed.
+    private static bool IsDecisionMaker(CrmRelationshipTypeDto type) => CrmRelationshipTypeRules.IsProtected(type.Name);
 
     private async Task SaveStageAsync(CrmStageDto stage)
     {
@@ -77,11 +109,15 @@ public partial class Settings
                 CrmStageId = stage.CrmStageId,
                 Name = stage.Name,
                 DefaultProbability = stage.DefaultProbability,
-                Outcome = stage.Outcome
+                Outcome = stage.Outcome,
+                StaleDaysOverride = stage.StaleDaysOverride,
+                ColorHex = stage.ColorHex
             });
             if (!response.IsSuccessStatusCode)
             {
                 Snackbar.Add(await ReadMessage(response, "Couldn't save the stage."), Severity.Error);
+                // Show what is stored, not the rejected edit.
+                stages = await Crm.StagesAsync() ?? stages;
                 return;
             }
 

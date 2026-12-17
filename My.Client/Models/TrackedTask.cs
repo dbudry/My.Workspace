@@ -35,6 +35,13 @@ namespace My.Client.Models
 
         public bool IsAllDay { get; set; }
 
+        /// <summary>
+        /// The task's calendar date in the user's configured timezone. StartDate is already
+        /// converted to user-local wall time below, so this just reads .Date off it — no
+        /// further TimeZoneInfo lookup or UTC round-trip is needed to bucket a row by day.
+        /// </summary>
+        public DateTime UserDate { get; set; }
+
         public DateTime? StartDateNullable
         {
             get => StartDate;
@@ -97,6 +104,7 @@ namespace My.Client.Models
                 StartDate = DateTimeWire.ToUserTime(trackedTask.StartDate, tz);
                 EndDate = DateTimeWire.ToUserTime(trackedTask.EndDate, tz);
             }
+            UserDate = StartDate.Date;
 
             ProjectId = trackedTask.ProjectId;
             IsMonthSubmitted = trackedTask.IsMonthSubmitted;

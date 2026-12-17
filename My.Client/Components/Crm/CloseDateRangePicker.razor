@@ -1,0 +1,51 @@
+@* One compact "from - to" field for the closing date. Used by the CRM list, board and report.
+   Click a start day, then an end day. Typing into either half sets just that end. *@
+<div style="width:21rem; max-width:100%;">
+    <MudDateRangePicker @key="generation" DateRange="range" DateRangeChanged="OnRangeChanged" Label="Close Date"
+                        Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="@Clearable"
+                        AutoClose="true" PlaceholderStart="From" PlaceholderEnd="To" />
+</div>
+
+@code {
+    [Parameter] public DateTime? From { get; set; }
+    [Parameter] public DateTime? To { get; set; }
+    /// <summary>Show the clear button. Off where a range is always needed.</summary>
+    [Parameter] public bool Clearable { get; set; } = true;
+    /// <summary>Raised with the new range. Either end can be null (open-ended).</summary>
+    [Parameter] public EventCallback<(DateTime? From, DateTime? To)> RangeChanged { get; set; }
+
+    // The same DateRange object is handed back until the dates really change, so a render in the middle of a
+    // pick does not give the picker a new object. This is a suspected cause of both ends filling from one
+    // click; it has not been reproduced, so check it in the browser.
+    private DateRange? range;
+    // The parent's dates at the last sync. The picker's own range is rebuilt only when these change, so a half-made
+    // range the parent ignores (Close Dates) is not thrown away on its re-render.
+    private (DateTime? From, DateTime? To)? synced;
+
+    protected override void OnParametersSet()
+    {
+        if (synced == (From, To))
+            return;
+        synced = (From, To);
+        range = From == null && To == null ? null : new DateRange(From, To);
+    }
+
+    // Changing the key makes the picker start over from the dates it is given.
+    private int generation;
+
+    private async Task OnRangeChanged(DateRange? value)
+    {
+        range = value;
+        var (before, after) = (From, To);
+        await RangeChanged.InvokeAsync((value?.Start?.Date, value?.End?.Date));
+
+        // A whole or cleared range goes to the parent, which may keep the dates it had or snap them. When its dates
+        // did not change, OnParametersSet does not run again and the picker keeps the empty or unsnapped value, so
+        // start it over from the parent's dates. A half range stays as typed.
+        if ((value?.Start == null) == (value?.End == null) && (before, after) == (From, To))
+        {
+            range = From == null && To == null ? null : new DateRange(From, To);
+            generation++;
+        }
+    }
+}

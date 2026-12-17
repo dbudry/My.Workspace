@@ -2366,8 +2366,8 @@ tbody .week-entry-col-day {
 
 .reports-filter-bar .reports-filter-date {
     flex: 0 0 auto;
-    width: 9.5rem;
-    max-width: 9.5rem;
+    width: 10.5rem;
+    max-width: 10.5rem;
 }
 
 .reports-filter-bar .reports-filter-date .mud-input-control {

@@ -38,7 +38,14 @@ namespace My.DAL.Data
         public DbSet<CrmStage> CrmStages { get; set; } = null!;
         public DbSet<Potential> Potentials { get; set; } = null!;
         public DbSet<PotentialStatus> PotentialStatuses { get; set; } = null!;
+        public DbSet<PotentialStageChange> PotentialStageChanges { get; set; } = null!;
         public DbSet<CrmDiscussion> CrmDiscussions { get; set; } = null!;
+        public DbSet<CrmFollow> CrmFollows { get; set; } = null!;
+        public DbSet<PotentialContact> PotentialContacts { get; set; } = null!;
+        public DbSet<BillingProfile> BillingProfiles { get; set; } = null!;
+        public DbSet<BillingDocument> BillingDocuments { get; set; } = null!;
+        public DbSet<BillingScheduleItem> BillingScheduleItems { get; set; } = null!;
+        public DbSet<CrmDiscussionMention> CrmDiscussionMentions { get; set; } = null!;
         public DbSet<CrmAttachment> CrmAttachments { get; set; } = null!;
 
         public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -688,11 +695,19 @@ namespace My.DAL.Data
                 .HasPrecision(18, 2);
 
             builder.Entity<Potential>()
+                .Property(p => p.ExpectedRevenue)
+                .HasPrecision(18, 2);
+
+            builder.Entity<Potential>()
                 .Property(p => p.ExpectedCloseDate)
                 .HasColumnType("date");
 
             builder.Entity<Potential>()
                 .Property(p => p.ActualCloseDate)
+                .HasColumnType("date");
+
+            builder.Entity<Potential>()
+                .Property(p => p.NextActionDue)
                 .HasColumnType("date");
 
             builder.Entity<Potential>()
@@ -767,6 +782,35 @@ namespace My.DAL.Data
             builder.Entity<PotentialStatus>()
                 .HasIndex(s => s.PotentialId);
 
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.PotentialStageChangeId)
+                .ValueGeneratedOnAdd()
+                .IsRequired();
+
+            builder.Entity<PotentialStageChange>().HasKey(c => c.PotentialStageChangeId);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.ToStageName)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.FromStageName)
+                .HasMaxLength(50);
+
+            builder.Entity<PotentialStageChange>()
+                .Property(c => c.ChangedByUserId)
+                .HasMaxLength(450);
+
+            builder.Entity<PotentialStageChange>()
+                .HasOne(c => c.Potential)
+                .WithMany(p => p.StageChanges)
+                .HasForeignKey(c => c.PotentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<PotentialStageChange>()
+                .HasIndex(c => c.PotentialId);
+
             builder.Entity<CrmDiscussion>()
                 .Property(d => d.CrmDiscussionId)
                 .ValueGeneratedOnAdd()
@@ -798,6 +842,60 @@ namespace My.DAL.Data
 
             builder.Entity<CrmDiscussion>()
                 .HasIndex(d => d.PotentialId);
+
+            builder.Entity<CrmDiscussion>()
+                .HasOne(d => d.Parent)
+                .WithMany()
+                .HasForeignKey(d => d.ParentCrmDiscussionId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Entity<CrmDiscussionMention>().HasKey(m => new { m.CrmDiscussionId, m.UserId });
+
+            builder.Entity<CrmDiscussionMention>()
+                .Property(m => m.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            builder.Entity<CrmDiscussionMention>()
+                .HasOne(m => m.Discussion)
+                .WithMany(d => d.Mentions)
+                .HasForeignKey(m => m.CrmDiscussionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<BillingProfile>().HasKey(b => b.BillingProfileId);
+            builder.Entity<BillingProfile>().HasIndex(b => b.PotentialId).IsUnique();
+            builder.Entity<BillingProfile>().HasMany(b => b.Documents).WithOne(d => d.Profile)
+                .HasForeignKey(d => d.BillingProfileId).OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<BillingProfile>().HasMany(b => b.ScheduleItems).WithOne(i => i.Profile)
+                .HasForeignKey(i => i.BillingProfileId).OnDelete(DeleteBehavior.Cascade);
+            builder.Entity<BillingDocument>().HasKey(d => d.BillingDocumentId);
+            builder.Entity<BillingScheduleItem>().HasKey(i => i.BillingScheduleItemId);
+            builder.Entity<BillingScheduleItem>().Property(i => i.ExpectedAmount).HasPrecision(18, 2);
+
+            builder.Entity<PotentialContact>().HasKey(c => new { c.PotentialId, c.ContactId });
+
+            builder.Entity<PotentialContact>()
+                .HasOne(c => c.Potential)
+                .WithMany(p => p.AdditionalContacts)
+                .HasForeignKey(c => c.PotentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<CrmFollow>().HasKey(f => new { f.PotentialId, f.UserId });
+
+            builder.Entity<CrmFollow>()
+                .Property(f => f.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            builder.Entity<CrmFollow>()
+                .HasOne(f => f.Potential)
+                .WithMany(p => p.Follows)
+                .HasForeignKey(f => f.PotentialId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Entity<UserSettings>()
+                .Property(s => s.CrmNotifyOnFollowedActivity)
+                .HasDefaultValue(true);
 
             builder.Entity<CrmAttachment>()
                 .Property(a => a.CrmAttachmentId)
