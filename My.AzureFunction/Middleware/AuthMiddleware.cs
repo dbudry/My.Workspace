@@ -10,6 +10,7 @@ using Microsoft.Azure.Functions.Worker.Http;
 using Microsoft.Azure.Functions.Worker.Middleware;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -28,17 +29,17 @@ namespace My.Functions
         private readonly IMemoryCache _cache;
         private readonly ILogger<AuthMiddleware> _logger;
 
-        // Google's OIDC discovery — fetches and caches signing keys automatically
-        private static readonly ConfigurationManager<OpenIdConnectConfiguration> _oidcConfigManager =
-            new("https://accounts.google.com/.well-known/openid-configuration",
-                new OpenIdConnectConfigurationRetriever(),
-                new HttpDocumentRetriever());
+        // Discovery fetches and caches the signing keys automatically. Google, unless a local
+        // development host points at a loopback test identity provider (OidcAuthorityRules).
+        private readonly string _authority;
+        private readonly ConfigurationManager<OpenIdConnectConfiguration> _oidcConfigManager;
 
         public AuthMiddleware(
             IHttpClientFactory httpClientFactory,
             Microsoft.Extensions.Configuration.IConfiguration configuration,
             IMemoryCache cache,
-            ILogger<AuthMiddleware> logger)
+            ILogger<AuthMiddleware> logger,
+            IHostEnvironment hostEnvironment)
         {
             _httpClientFactory = httpClientFactory;
             // Optional at host startup so self-hosters can boot the API and complete the setup wizard.
@@ -48,6 +49,19 @@ namespace My.Functions
                 ?? string.Empty;
             _cache = cache;
             _logger = logger;
+
+            var configuredAuthority = configuration[OidcAuthorityRules.LocalAuthorityEnvKey]
+                ?? Environment.GetEnvironmentVariable(OidcAuthorityRules.LocalAuthorityEnvKey);
+            _authority = OidcAuthorityRules.Resolve(configuredAuthority, hostEnvironment.IsDevelopment());
+            if (!string.IsNullOrWhiteSpace(configuredAuthority) && _authority == OidcAuthorityRules.GoogleAuthority)
+                _logger.LogWarning("{Key} is ignored: it is only honored in Development for a loopback address.", OidcAuthorityRules.LocalAuthorityEnvKey);
+            else if (_authority != OidcAuthorityRules.GoogleAuthority)
+                _logger.LogWarning("Trusting the LOCAL test identity provider at {Authority} instead of Google. Development only.", _authority);
+
+            _oidcConfigManager = new ConfigurationManager<OpenIdConnectConfiguration>(
+                OidcAuthorityRules.DiscoveryUrl(_authority),
+                new OpenIdConnectConfigurationRetriever(),
+                new HttpDocumentRetriever { RequireHttps = _authority.StartsWith("https://", StringComparison.Ordinal) });
         }
 
         public async Task Invoke(FunctionContext context, FunctionExecutionDelegate next)
@@ -267,7 +281,7 @@ namespace My.Functions
 
                 var validationParams = new TokenValidationParameters
                 {
-                    ValidIssuer = "https://accounts.google.com",
+                    ValidIssuer = _authority,
                     ValidAudience = _googleClientId,
                     IssuerSigningKeys = oidcConfig.SigningKeys,
                     ValidateIssuer = true,

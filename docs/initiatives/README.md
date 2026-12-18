@@ -14,6 +14,7 @@ Tracking docs for in-flight and shipped efforts. Each initiative may have a dedi
 | [CRM (potentials)](crm.md) | - | **Shipped** (pipeline, board, follow, mentions, reports) |
 | [CRM billing readiness](billing.md) | - | **Shipped** |
 | [Tyme import, team reports, dashboard widgets](tyme-import-and-team-reports.md) | - | **Shipped** |
+| [Local run and test](local-testing.md) | - | In progress |
 
 ## How these docs work
 

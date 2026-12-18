@@ -27,6 +27,8 @@
     <ProjectReference Include="..\My.Shared\My.Shared.csproj" />
     <ProjectReference Include="..\My.AzureFunction\My.AzureFunction.csproj" />
     <ProjectReference Include="..\My.Client\My.Client.csproj" />
+    <!-- Local test sign-in provider: its token shape is what the API validates in local runs. -->
+    <ProjectReference Include="..\My.DevIdp\My.DevIdp.csproj" />
   </ItemGroup>
 
 </Project>
