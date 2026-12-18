@@ -19,7 +19,7 @@ from a script. Setup and troubleshooting live in [LOCAL-TESTING.md](../LOCAL-TES
 - **`LocalSeedRules` / `LocalDevSeeder`** — creates Dev Admin, Dev Manager and Dev User with their roles when the API
   starts in a local run, only when Development + the local test sign-in + an explicit `LocalSeed__Enabled=true` (set by
   `dev-local.sh`; `LOCAL_SEED=0` turns it off). Idempotent and additive; nothing is seeded by default and the production
-  first-user setup is unchanged.
+  first-user setup is separate (it grants the same top roles, CRM included).
 - **Help** — Overview → "Running on your own machine" (shown only on a local debug client).
 
 ## Decisions log
@@ -35,4 +35,4 @@ from a script. Setup and troubleshooting live in [LOCAL-TESTING.md](../LOCAL-TES
 
 ## Open questions
 - Persist the signing key so the provider can restart alone? (Convenience vs. one more file to guard.)
-- Should the production first-user setup also include CRM roles? (It currently grants Tyme, Intranet, Organizations and Expenses only; local runs are covered by the seed.)
+- ~~Should the production first-user setup also include CRM roles?~~ Yes — the first person to sign in to an empty workspace now also gets Manager and User Access in CRM (`FirstUserBootstrapRules`).

@@ -70,7 +70,7 @@ the first sign-in:
   its billing readiness checklist is complete; that is expected.
 - **Nothing is seeded unless you opt in.** The seed needs all three: the Development environment, the local test sign-in,
   and an explicit `LocalSeed__Enabled=true`. Only `Scripts/dev-local.sh` sets it; a normal setup with Google sign-in
-  (`Setup-Local.ps1`, `Dev-StartDebugSession.ps1`) never creates anyone, and the production first-user setup is unchanged.
+  (`Setup-Local.ps1`, `Dev-StartDebugSession.ps1`) never creates anyone, and the normal first-user setup (global Admin plus the top role in every module, CRM included) is unaffected.
   Skip the seed with `LOCAL_SEED=0 Scripts/dev-local.sh start` (you then get the usual first-user-becomes-Admin flow).
 - Sign-in lasts an hour, like a real token. Sign out and in again to switch person.
 
