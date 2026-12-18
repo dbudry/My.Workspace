@@ -54,6 +54,11 @@ pick **Dev Admin**, **Dev Manager** or **Dev User**, or type any address on the 
   "not provisioned by admin".
 - Roles are scoped per module. A global Admin does **not** automatically open CRM or Tyme pages — give the user
   the module role (for example `Manager:Crm`, `Manager:Tyme`) under Admin → Users.
+- **CRM is not in the first user's starting roles.** The first sign-in gets Tyme, Intranet, Organizations and Expenses
+  roles only. To use CRM: **Admin → Users →** the pencil on your row **→** type `crm` in *Roles* and pick
+  **Crm — User Access**, **Crm — Manager** and **Crm — Editor** **→ Save**, then reload. The CRM menu (Board, List,
+  Reporting, Settings) appears. Moving a potential to **Billable** is refused until its billing readiness
+  checklist is complete; that is expected.
 - Sign-in lasts an hour, like a real token. Sign out and in again to switch person.
 
 ## What works and what does not
