@@ -50,6 +50,10 @@ public sealed class EndpointHarness : IAsyncDisposable
         services.AddSingleton<GoogleDriveService>();
         services.AddSingleton<CrmDiscussionMailer>();
         services.AddScoped<CrmReminderService>();
+        // Needed by the user-settings and Google Drive functions (same registrations as Program.cs).
+        services.AddTransient<My.DAL.Repository.IRepositoryFactory, My.DAL.Repository.RepositoryFactory>();
+        services.AddSingleton<AppMapper>();
+        services.AddMemoryCache();
         services.Configure<WorkerOptions>(options => options.Serializer = new JsonObjectSerializer(WireOptions));
         provider = services.BuildServiceProvider();
     }

@@ -9,6 +9,7 @@ using My.Shared.Dtos.Expenses;
 using My.Shared.Dtos.UserSettings;
 using My.Shared.Rules;
 using My.DAL.Models;
+using My.DAL.Data;
 using My.DAL.Repository;
 using My.Functions.Authorization;
 using My.Functions.Helpers;
@@ -22,13 +23,16 @@ namespace My.Functions
         private readonly IRepository<ExpenseCurrency> currenciesRepository;
         private readonly AppMapper mapper;
         private readonly IValidator<UpdateUserSettingsDto> updateValidator;
+        private readonly ApplicationDbContext dbContext;
 
         public UserSettingsFunctions(
             IRepositoryFactory repositoryFactory,
             AppMapper mapper,
-            IValidator<UpdateUserSettingsDto> updateValidator)
+            IValidator<UpdateUserSettingsDto> updateValidator,
+            ApplicationDbContext dbContext)
         {
             this.mapper = mapper;
+            this.dbContext = dbContext;
             this.updateValidator = updateValidator;
             settingsRepository = repositoryFactory.GetRepository<UserSettings>();
             reportsRepository = repositoryFactory.GetRepository<ExpenseReport>();
@@ -48,6 +52,11 @@ namespace My.Functions
 
             if (settings == null)
             {
+                // A first-time caller who is not an app user yet (signed in, not added by an admin) has only a
+                // fallback id; creating their row would fail on the foreign key. Answer 403, not 500.
+                if (await ProvisionedUserGate.RequireAsync(dbContext, userId) is { } notProvisioned)
+                    return notProvisioned;
+
                 settings = new UserSettings { UserId = userId };
                 try
                 {
@@ -86,6 +95,11 @@ namespace My.Functions
 
             if (settings == null)
             {
+                // A first-time caller who is not an app user yet (signed in, not added by an admin) has only a
+                // fallback id; creating their row would fail on the foreign key. Answer 403, not 500.
+                if (await ProvisionedUserGate.RequireAsync(dbContext, userId) is { } notProvisioned)
+                    return notProvisioned;
+
                 settings = new UserSettings { UserId = userId };
                 try
                 {

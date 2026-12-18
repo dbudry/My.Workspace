@@ -80,6 +80,10 @@ namespace My.Functions
             if (string.IsNullOrEmpty(userId))
                 return new UnauthorizedResult();
 
+            // Not an app user yet: refuse before spending the one-time Google code or creating a settings row.
+            if (await ProvisionedUserGate.RequireAsync(dbContext, userId) is { } notProvisioned)
+                return notProvisioned;
+
             var (body, validationError) = await RequestValidator.ReadJsonAndValidateAsync(req, callbackValidator);
             if (validationError != null)
                 return validationError;
