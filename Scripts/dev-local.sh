@@ -15,10 +15,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="$ROOT/.local"
 TOOLS="$STATE/tools"
-SQL_NAME="${LOCAL_SQL_CONTAINER:-my-workspace-mssql}"
-SQL_PORT="${LOCAL_SQL_PORT:-14333}"
+# Deliberately NOT the names the regular setup uses (my-workspace-mssql / 14333 / MyWorkspace_Dev), so a test run can
+# never put fake people into, or reset, a database someone is using to set the product up for real.
+SQL_NAME="${LOCAL_SQL_CONTAINER:-my-workspace-localtest-mssql}"
+SQL_PORT="${LOCAL_SQL_PORT:-14334}"
 SQL_PASSWORD="${LOCAL_SQL_PASSWORD:-DevSql!Passw0rd2026}"
-DB_NAME="${LOCAL_DB_NAME:-MyWorkspace_Dev}"
+DB_NAME="${LOCAL_DB_NAME:-MyWorkspace_LocalTest}"
+CONNECTION="Server=localhost,$SQL_PORT;Database=$DB_NAME;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;MultipleActiveResultSets=true"
 IDP_PORT=7099
 API_PORT=7074
 CLIENT_PORT=7047
@@ -92,7 +95,7 @@ write_settings() {
     "Auth__AllowedEmailDomains": "$EMAIL_DOMAIN"
   },
   "ConnectionStrings": {
-    "DefaultConnection": "Server=localhost,$SQL_PORT;Database=$DB_NAME;User Id=sa;Password=$SQL_PASSWORD;TrustServerCertificate=True;MultipleActiveResultSets=true"
+    "DefaultConnection": "$CONNECTION"
   },
   "Host": { "CORS": "*", "CORSCredentials": false }
 }
@@ -105,6 +108,9 @@ do_start() {
   command -v node >/dev/null || die "node and npm are required."
   start_sql
   write_settings
+  # Always use the local-test database, even if a local.settings.json from a regular setup exists: environment
+  # variables win over that file for both the migration tool and the API.
+  export DefaultConnection="$CONNECTION" ConnectionStrings__DefaultConnection="$CONNECTION"
 
   say "Applying database migrations"
   ( cd "$ROOT" && dotnet ef database update --project My.DAL --startup-project My.AzureFunction >/dev/null ) \

@@ -23,6 +23,9 @@ from a script. Setup and troubleshooting live in [LOCAL-TESTING.md](../LOCAL-TES
 - **Help** — Overview → "Running on your own machine" (shown only on a local debug client).
 
 ## Decisions log
+- *Own SQL container, port and database (`my-workspace-localtest-mssql`, 14334, `MyWorkspace_LocalTest`):* a test run must never
+  write fake people into, or reset, a database used to set the product up for real. The script also forces its connection
+  string over any existing `local.settings.json`.
 - *Fake sign-in instead of bypassing auth:* the real validation path (JWT signature, issuer, audience, email-domain
   policy, DB user and roles) still runs, so local behavior matches production. Only the token issuer changes.
 - *Mimic Google's silent-sign-in failure (`interaction_required`):* the app's silent-login fallback keys off it.

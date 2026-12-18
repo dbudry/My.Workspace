@@ -30,7 +30,7 @@ installs the two npm tools, so allow several minutes.
 | App (Blazor client) | http://localhost:7047 | Open this one |
 | API (Azure Functions) | http://localhost:7074/api | Same API as production |
 | Test sign-in | http://localhost:7099 | Stands in for Google |
-| SQL Server | localhost,14333 | Docker; database `MyWorkspace_Dev` |
+| SQL Server | localhost,14334 | Docker container `my-workspace-localtest-mssql`; database `MyWorkspace_LocalTest` |
 | Azurite | 127.0.0.1:10000–10002 | Azure Storage emulator (see below) |
 
 Logs are in `.local/logs/`. Other commands:
@@ -40,6 +40,12 @@ Scripts/dev-local.sh status   # what is up
 Scripts/dev-local.sh stop     # stop what start launched (SQL container stays)
 Scripts/dev-local.sh reset    # stop, remove the SQL container and local data (wipes the dev database)
 ```
+
+**It is kept separate from a regular setup.** The test run uses its own SQL container, port and database — never the
+`my-workspace-mssql` / `14333` / `MyWorkspace_Dev` that [DEVELOPMENT.md](DEVELOPMENT.md) and `Dev-SetupDockerSql.ps1`
+use — and it passes its own connection string to the migrations and the API even if a `My.AzureFunction/local.settings.json`
+from a regular setup exists. So the Dev people never land in a database you are using to set the product up, and
+`reset` only removes the local-test container.
 
 Environment overrides: `LOCAL_SQL_PORT`, `LOCAL_SQL_PASSWORD`, `LOCAL_DB_NAME`, `LOCAL_EMAIL_DOMAIN` (default `example.com`),
 `LOCAL_SEED=0` (do not create the three Dev people).
@@ -126,3 +132,4 @@ Rules: `My.Shared/Rules/OidcAuthorityRules.cs`, `My.Shared/Rules/LocalSeedRules.
 | "You are not authorized to access this resource" | The signed-in user lacks that module's role. Add it under Admin → Users. |
 | "not provisioned by admin" | You typed an address that is not one of the three seeded people. Add them under Admin → Users first. |
 | Want a clean slate | `Scripts/dev-local.sh reset`, then `start` (the three people and roles are created again). |
+| Run the test suite against this database | `DefaultConnection="Server=localhost,14334;Database=MyWorkspace_LocalTest;User Id=sa;Password=DevSql!Passw0rd2026;TrustServerCertificate=True;MultipleActiveResultSets=true" dotnet test My.Tests/My.Tests.csproj` (without it, SQL-backed tests look at the regular dev database and skip if it is not running). |
