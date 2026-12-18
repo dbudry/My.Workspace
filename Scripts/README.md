@@ -36,6 +36,7 @@ Docs: [SETUP-FROM-SCRATCH.md](../docs/SETUP-FROM-SCRATCH.md), [SETUP-AZURE.md](.
 | `Dev-StartClient.ps1` / `.cmd` | **Client only** — restart `dotnet watch` on 7047 (kills stale port, cleans output by default). Use when the full session is already up. |
 | `Dev-SetupDockerSql.ps1` | SQL Server Docker container + updates `local.settings.json`. Called by the Dev-Start* scripts. |
 | `Dev-TestCalendarWebhook.ps1` | POST a fake Google Calendar push to local Functions (enqueue / queue trigger smoke test). |
+| `dev-local.sh` | **Linux / macOS / WSL, no Google account.** `start \| stop \| status \| reset` for SQL (Docker), Azurite, a local test sign-in, the API and the client. See [LOCAL-TESTING.md](../docs/LOCAL-TESTING.md). |
 
 ```powershell
 .\Scripts\Dev-StartDebugSession.ps1          # full stack (client: clean + watch)

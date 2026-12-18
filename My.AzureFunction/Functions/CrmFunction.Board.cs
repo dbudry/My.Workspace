@@ -56,8 +56,17 @@ public partial class CrmFunctions
             .FirstOrDefaultAsync();
         var autoCalculateEnabled = await AutoCalculateEnabledAsync();
 
+        var before = MoveSnapshot(potential, previousName ?? "", null);
         ApplyStageMove(potential, stage, dto.LostReason, lostReasons, previousName, userId, DateTimeOffset.UtcNow, autoCalculateEnabled);
         await db.SaveChangesAsync();
-        return new OkObjectResult(await LoadDetailAsync(potential.PotentialId, userId));
+
+        // Same notification as an edit-form stage change: followers and the owner hear about it.
+        var changes = CrmChangeNotifyRules.BuildChanges(before, MoveSnapshot(potential, stage.Name, null));
+        var emailWarning = await NotifyPotentialChangedAsync(
+            userId, potential.PotentialId, potential.Name, stage.Name, potential.OwnerUserId, false, changes);
+
+        var detail = await LoadDetailAsync(potential.PotentialId, userId);
+        detail.EmailWarning = emailWarning;
+        return new OkObjectResult(detail);
     }
 }

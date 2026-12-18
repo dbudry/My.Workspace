@@ -73,6 +73,7 @@ See setup docs for full tables. Never commit real secrets.
 | [SETUP-GOOGLE-CLOUD.md](docs/SETUP-GOOGLE-CLOUD.md) | Google OAuth |
 | [SETUP-AZURE.md](docs/SETUP-AZURE.md) | Azure provision script + remaining checklist |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Day-to-day development |
+| [LOCAL-TESTING.md](docs/LOCAL-TESTING.md) | Run and test locally with no Google account (Linux / macOS / containers) |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | CI/CD branch flow |
 

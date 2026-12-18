@@ -380,3 +380,6 @@ localhost.cer
 
 # Backup copies of local.settings.json (e.g. when switching LocalDB ↔ Docker SQL)
 *.localdb.bak
+# Local run state from Scripts/dev-local.sh (pids, logs, Azurite data, installed tools)
+.local/
+My.Client/wwwroot/appsettings.Local.json

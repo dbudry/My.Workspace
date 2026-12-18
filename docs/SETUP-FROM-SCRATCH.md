@@ -15,6 +15,8 @@ Goal: empty machine → running My.Workspace → first admin signed in.
 
 Production later: [SETUP-AZURE.md](SETUP-AZURE.md) (`.\Scripts\Setup-Azure.ps1`).
 
+Just want to try or test it without a Google project (Linux / macOS / container)? See [LOCAL-TESTING.md](LOCAL-TESTING.md).
+
 ## What you need
 
 | Tool | Why |

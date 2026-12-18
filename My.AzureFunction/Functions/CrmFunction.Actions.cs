@@ -88,23 +88,34 @@ public partial class CrmFunctions
         var stageNames = await db.CrmStages.AsNoTracking().ToDictionaryAsync(s => s.CrmStageId, s => s.Name);
         var autoCalculateEnabled = stage != null && await AutoCalculateEnabledAsync();
 
+        // One query for every selected potential, instead of two per potential.
+        var billingBlocked = stage != null
+            ? await BillingBlockedIdsAsync(potentials.Select(p => p.PotentialId).ToList(), stage)
+            : new HashSet<string>(StringComparer.Ordinal);
+
         var now = DateTimeOffset.UtcNow;
         var updated = 0;
+        var blockedCount = 0;
+        var notifications = new List<(Potential Potential, PotentialChangeSnapshot Before, string? PreviousOwnerId, string? PreviousStageName)>();
         foreach (var potential in potentials)
         {
             if (potential.IsArchived)
                 continue;
 
             var changed = false;
+            var previousStageName = stageNames.GetValueOrDefault(potential.CrmStageId);
+            var before = MoveSnapshot(potential, previousStageName ?? "", null);
+            var previousOwnerId = potential.OwnerUserId;
             if (stage != null && CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId)
-                && await BillingMoveProblemAsync(potential.PotentialId, stage) != null)
+                && billingBlocked.Contains(potential.PotentialId))
             {
                 // Not ready for billing: leave this one where it is. It is counted as skipped.
+                blockedCount++;
             }
             else if (stage != null && CrmBoardRules.IsMove(potential.CrmStageId, stage.CrmStageId))
             {
                 ApplyStageMove(potential, stage, dto.LostReason, lostReasons,
-                    stageNames.GetValueOrDefault(potential.CrmStageId), userId, now, autoCalculateEnabled);
+                    previousStageName, userId, now, autoCalculateEnabled);
                 changed = true;
             }
 
@@ -119,10 +130,78 @@ public partial class CrmFunctions
             potential.ModifiedByUserId = userId;
             potential.UpdatedAt = now;
             updated++;
+            notifications.Add((potential, before, previousOwnerId, previousStageName));
         }
 
         await db.SaveChangesAsync();
-        return new OkObjectResult(new BulkPotentialsResultDto { Updated = updated, Skipped = ids.Count - updated });
+
+        // Same notifications as the edit form: the new owner and followers hear about each change.
+        if (notifications.Count > 0)
+        {
+            var ownerNames = await OwnerNamesAsync(notifications.Select(n => n.PreviousOwnerId).Append(newOwnerId));
+            foreach (var (potential, before, previousOwnerId, previousStageName) in notifications)
+            {
+                var ownerChanged = !string.Equals(previousOwnerId, potential.OwnerUserId, StringComparison.Ordinal);
+                var stageName = stageNames.GetValueOrDefault(potential.CrmStageId) ?? "";
+                var after = MoveSnapshot(potential, stageName, ownerNames.GetValueOrDefault(potential.OwnerUserId ?? "", ""));
+                var changes = CrmChangeNotifyRules.BuildChanges(
+                    before with { OwnerName = ownerNames.GetValueOrDefault(previousOwnerId ?? "", "") }, after);
+                await NotifyPotentialChangedAsync(
+                    userId, potential.PotentialId, potential.Name, stageName, potential.OwnerUserId, ownerChanged, changes);
+            }
+        }
+
+        return new OkObjectResult(new BulkPotentialsResultDto
+        {
+            Updated = updated,
+            Skipped = ids.Count - updated,
+            BillingBlocked = blockedCount
+        });
+    }
+
+    /// <summary>The fields a stage move or an owner change can alter, for the change-notification diff.</summary>
+    private static PotentialChangeSnapshot MoveSnapshot(Potential potential, string stageName, string? ownerName) => new(
+        potential.Name, potential.Description, stageName, potential.Probability, potential.Amount,
+        potential.ExpectedRevenue, potential.ExpectedCloseDate, potential.NextAction, potential.NextActionDue,
+        potential.Source, potential.LostReason, potential.ActualCloseDate, ownerName, null, null);
+
+    /// <summary>
+    /// Ids that cannot move into this stage because they are not ready for billing. Only a Billable stage
+    /// needs readiness; a Manager override counts as ready. One query for all ids.
+    /// </summary>
+    private async Task<HashSet<string>> BillingBlockedIdsAsync(IReadOnlyList<string> potentialIds, CrmStage stage)
+    {
+        var blocked = new HashSet<string>(StringComparer.Ordinal);
+        if (!string.Equals(stage.Outcome, CrmStageRules.Billable, StringComparison.Ordinal) || potentialIds.Count == 0)
+            return blocked;
+
+        var profiles = await db.BillingProfiles.AsNoTracking()
+            .Where(p => potentialIds.Contains(p.PotentialId))
+            .Select(p => new
+            {
+                p.PotentialId,
+                p.PoNumber,
+                p.InvoicingMethod,
+                p.BillableContactName,
+                p.BillableContactEmail,
+                p.ReadinessOverride,
+                HasAgreement = p.Documents.Any(d => d.Kind == BillingReadinessRules.KindAgreement),
+                HasPo = p.Documents.Any(d => d.Kind == BillingReadinessRules.KindPurchaseOrder)
+            })
+            .ToDictionaryAsync(p => p.PotentialId, StringComparer.Ordinal);
+
+        foreach (var id in potentialIds)
+        {
+            profiles.TryGetValue(id, out var profile);
+            if (profile?.ReadinessOverride == true)
+                continue;
+            var conditions = BillingReadinessRules.Evaluate(
+                profile?.PoNumber, profile?.InvoicingMethod, profile?.BillableContactName, profile?.BillableContactEmail,
+                profile?.HasAgreement ?? false, profile?.HasPo ?? false).ToList();
+            if (!BillingReadinessRules.IsReady(conditions))
+                blocked.Add(id);
+        }
+        return blocked;
     }
 
     /// <summary>Edits a contact from the potential page. Only the fields the CRM form shows.</summary>
@@ -133,6 +212,13 @@ public partial class CrmFunctions
         var principal = new ClaimsPrincipal(req.Identities);
         if (AuthGates.RequireScopedCrm(principal, out _, Constants.Roles.Editor) is { } denied)
             return denied;
+        if (!CrmContactRules.CanEdit(principal))
+        {
+            return new ObjectResult("Edit this contact from Organizations.")
+            {
+                StatusCode = 403
+            };
+        }
 
         var contactTypesJson = await db.AppSettings.AsNoTracking()
             .Where(s => s.Key == Constants.SettingKeys.ContactTypes)
@@ -154,14 +240,6 @@ public partial class CrmFunctions
         var contact = await db.Contacts.FirstOrDefaultAsync(c => c.ContactId == dto!.ContactId);
         if (contact == null)
             return new NotFoundObjectResult("Contact not found.");
-
-        if (!CrmContactRules.CanEdit(principal))
-        {
-            return new ObjectResult("Edit this contact from Organizations.")
-            {
-                StatusCode = 403
-            };
-        }
 
         contact.Name = dto!.Name.Trim();
         contact.Title = BlankToNull(dto.Title);

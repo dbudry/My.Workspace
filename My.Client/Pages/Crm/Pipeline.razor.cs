@@ -367,8 +367,11 @@ public partial class Pipeline
 
             var outcome = await response.Content.ReadFromJsonAsync<BulkPotentialsResultDto>();
             var skipped = outcome?.Skipped ?? 0;
+            var billingBlocked = outcome?.BillingBlocked ?? 0;
             Snackbar.Add(
-                $"{outcome?.Updated ?? 0} updated" + (skipped > 0 ? $", {skipped} skipped (archived, already there, or not ready for billing)." : "."),
+                $"{outcome?.Updated ?? 0} updated" + (skipped > 0
+                    ? $", {skipped} skipped (archived, already there, or not ready for billing)" + (billingBlocked > 0 ? $"; {billingBlocked} not ready for billing." : ".")
+                    : "."),
                 Severity.Success);
             selected.Clear();
             await ReloadAsync();

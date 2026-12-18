@@ -2,6 +2,8 @@
 @attribute [Authorize]
 @using Microsoft.AspNetCore.Components.Authorization
 @using My.Shared.Constants
+@using My.Shared.Rules
+@inject NavigationManager Navigation
 
 <PageTitle>Help — My Workspace</PageTitle>
 
@@ -140,6 +142,37 @@
                         to see what changed.
                     </MudText>
                 </MudExpansionPanel>
+                @if (isLocalDebugClient)
+                {
+                    <MudExpansionPanel Text="Running on your own machine" Icon="@Icons.Material.Filled.Computer">
+                        <MudText Typo="Typo.body2" Class="mb-2">
+                            You are using a copy of the app running on this computer (the yellow <strong>LOCAL</strong>
+                            banner). Nothing here touches a deployed environment.
+                        </MudText>
+                        <ul class="mb-2" style="padding-left: 1.2rem;">
+                            <li class="mb-1">
+                                <strong>Signing in:</strong> the sign-in page is a local stand-in for Google. Pick
+                                <em>Dev Admin</em> (every module, CRM included), <em>Dev Manager</em> or <em>Dev User</em>.
+                                They are created with their roles each time the app starts.
+                            </li>
+                            <li class="mb-1">
+                                <strong>Anyone else:</strong> an address that is not one of those three must be added under
+                                <strong>Admin → Users</strong>, with the module roles they need, before they can sign in.
+                            </li>
+                            <li class="mb-1">
+                                <strong>Google features:</strong> <em>Connect Google</em> (Calendar sync, Drive) needs real
+                                Google credentials and does not work on this copy.
+                            </li>
+                            <li>
+                                <strong>Stuck or want a clean slate?</strong> Stop and start everything together, or reset
+                                the local database, with <code>Scripts/dev-local.sh</code>.
+                            </li>
+                        </ul>
+                        <MudText Typo="Typo.body2">
+                            Full setup and troubleshooting: <code>docs/LOCAL-TESTING.md</code>.
+                        </MudText>
+                    </MudExpansionPanel>
+                }
             </MudExpansionPanels>
         }
         else if (selectedScope == HelpScope.Tyme)
@@ -1320,9 +1353,15 @@
     private bool hasCrm;
     private bool hasCrmManager;
     private bool isGlobalAdmin;
+    private bool isLocalDebugClient;
 
     protected override async Task OnInitializedAsync()
     {
+#if DEBUG
+        // Same rule as the LOCAL banner in MainLayout: only a debug build served from localhost.
+        isLocalDebugClient = LocalEnvironmentRules.IsLocalDebugClient(new Uri(Navigation.BaseUri));
+#endif
+
         if (AuthenticationStateTask is null)
             return;
 

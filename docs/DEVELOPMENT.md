@@ -126,6 +126,9 @@ exercise the auth flow on the staging URL.
 
 ## Running locally
 
+> **No Google account, or on Linux / macOS / a container?** Use `Scripts/dev-local.sh start` — a local test sign-in
+> and Azurite stand in for Google and Azure Storage. See [LOCAL-TESTING.md](LOCAL-TESTING.md).
+
 **Preferred (one script does everything):**
 
 ```powershell
