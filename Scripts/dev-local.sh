@@ -121,6 +121,8 @@ do_start() {
   say "Starting the Functions API (port $API_PORT)"
   export Google__ClientId="$CLIENT_ID" Google__OidcAuthority="http://localhost:$IDP_PORT" AZURE_FUNCTIONS_ENVIRONMENT=Development
   [[ -n "${Auth__AllowedEmailDomains:-}" ]] || export Auth__AllowedEmailDomains="$EMAIL_DOMAIN"
+  # Opt in to creating Dev Admin / Dev Manager / Dev User with roles (docs/LOCAL-TESTING.md). LOCAL_SEED=0 skips it.
+  if [[ "${LOCAL_SEED:-1}" == "0" ]]; then export LocalSeed__Enabled=false; else export LocalSeed__Enabled=true; fi
   LAUNCH_DIR="$ROOT/My.AzureFunction" launch api "$(tool func)" start --port "$API_PORT"
   # Any HTTP answer (even 401/404) means the host is listening.
   for ((i = 0; i < 120; i++)); do
@@ -145,8 +147,8 @@ JSON
 
 Ready.
   App:       http://localhost:$CLIENT_PORT
-  Sign in:   pick anyone on the local test sign-in page (admin@$EMAIL_DOMAIN is a good first one;
-             the first person to sign in becomes the global Admin).
+  Sign in:   pick Dev Admin, Dev Manager or Dev User on the local test sign-in page. They are created
+             with their roles on API start (Dev Admin has every module, CRM included). Skip with LOCAL_SEED=0.
   Logs:      $STATE/logs/
   Stop:      Scripts/dev-local.sh stop
 MSG

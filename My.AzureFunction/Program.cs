@@ -17,6 +17,7 @@ using My.DAL.Repository;
 using FluentValidation;
 using My.Functions;
 using My.Functions.Services;
+using My.Shared.Rules;
 using My.Shared.Validation;
 
 var startupSw = Stopwatch.StartNew();
@@ -207,6 +208,32 @@ if (host.Services.GetService<IHostEnvironment>()?.IsDevelopment() == true)
             else
             {
                 Console.WriteLine("[DB] No pending migrations.");
+            }
+
+            // Local run with the test sign-in (docs/LOCAL-TESTING.md): create the Dev people with their roles so
+            // every module works from the first sign-in. Three gates, all required: Development, a loopback
+            // authority override (the local test sign-in), AND an explicit LocalSeed__Enabled=true. Nothing is
+            // seeded by default, and never when Google sign-in is in use.
+            try
+            {
+                var config = host.Services.GetRequiredService<IConfiguration>();
+                var localAuthority = OidcAuthorityRules.Resolve(
+                    config["Google__OidcAuthority"] ?? Environment.GetEnvironmentVariable(OidcAuthorityRules.LocalAuthorityEnvKey),
+                    isDevelopment: true);
+                var seedRequested = LocalSeedRules.IsEnabled(
+                    config[LocalSeedRules.EnabledKey] ?? Environment.GetEnvironmentVariable(LocalSeedRules.EnabledKey));
+                if (localAuthority != OidcAuthorityRules.GoogleAuthority && seedRequested)
+                {
+                    var domain = LocalSeedRules.DomainFrom(config["Auth__AllowedEmailDomains"]
+                        ?? Environment.GetEnvironmentVariable("Auth__AllowedEmailDomains"));
+                    var changes = await My.Functions.Helpers.LocalDevSeeder.SeedAsync(
+                        host.Services, domain, host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("LocalSeed"));
+                    Console.WriteLine($"[SEED] Local people and roles ready ({changes} change(s)).");
+                }
+            }
+            catch (Exception seedEx)
+            {
+                Console.WriteLine($"[SEED] WARNING: could not seed the local people and roles: {seedEx.Message}");
             }
         }
         catch (Exception ex)

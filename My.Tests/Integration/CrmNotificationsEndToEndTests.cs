@@ -102,7 +102,10 @@ public class CrmNotificationsEndToEndTests
 
         await world.PostAsync(world.Editor, potential.PotentialId, await NoteAsync("Heads up"));
         var email = Assert.Single(mail.Sent);
-        Assert.Equal([world.Reader.Email], email.To);
+        // The dev database can hold other CRM people (for example the local-run Dev users), who also follow by
+        // default, so only the people this test created are checked.
+        var mine = new[] { world.Reader.Email, world.Manager.Email, world.Editor.Email, world.Analyst.Email };
+        Assert.Equal([world.Reader.Email], email.To.Where(a => mine.Contains(a)).ToList());
     }
 
     [SqlServerFact]
