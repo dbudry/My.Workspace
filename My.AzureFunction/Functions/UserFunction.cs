@@ -236,21 +236,7 @@ namespace My.Functions
                 }
 
 
-                var bootstrapRoles = new[]
-                {
-                    Constants.Roles.Admin,
-                    Constants.Roles.Scoped(Constants.Roles.Manager, Constants.Scopes.Tyme),
-                    Constants.Roles.Scoped(Constants.Roles.UserAccess, Constants.Scopes.Tyme),
-                    Constants.Roles.Scoped(Constants.Roles.Editor, Constants.Scopes.Intranet),
-                    Constants.Roles.Scoped(Constants.Roles.Navigation, Constants.Scopes.Intranet),
-                    Constants.Roles.Scoped(Constants.Roles.UserAccess, Constants.Scopes.Intranet),
-                    Constants.Roles.Scoped(Constants.Roles.Editor, Constants.Scopes.Organizations),
-                    Constants.Roles.Scoped(Constants.Roles.Manager, Constants.Scopes.Organizations),
-                    Constants.Roles.Scoped(Constants.Roles.UserAccess, Constants.Scopes.Organizations),
-                    Constants.Roles.Scoped(Constants.Roles.Manager, Constants.Scopes.Expenses),
-                    Constants.Roles.Scoped(Constants.Roles.UserAccess, Constants.Scopes.Expenses)
-                };
-
+                var bootstrapRoles = FirstUserBootstrapRules.RoleNames;
                 var assignedRoles = new List<string>();
                 foreach (var roleName in bootstrapRoles)
                 {

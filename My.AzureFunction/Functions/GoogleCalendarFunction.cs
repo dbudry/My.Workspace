@@ -222,6 +222,10 @@ namespace My.Functions
             if (string.IsNullOrEmpty(userId))
                 return new UnauthorizedResult();
 
+            // Not an app user yet: refuse before touching Google or creating a settings row.
+            if (await ProvisionedUserGate.RequireAsync(dbContext, userId) is { } notProvisioned)
+                return notProvisioned;
+
             var (body, validationError) = await RequestValidator.ReadJsonAndValidateAsync(req, callbackValidator);
             if (validationError != null)
                 return validationError;
@@ -370,6 +374,10 @@ namespace My.Functions
             var userId = principal.FindFirstValue(Constants.Claims.UserId);
             if (string.IsNullOrEmpty(userId))
                 return new UnauthorizedResult();
+
+            // Not an app user yet: refuse before touching Google or creating a settings row.
+            if (await ProvisionedUserGate.RequireAsync(dbContext, userId) is { } notProvisioned)
+                return notProvisioned;
 
             var settings = (await settingsRepository.Get(s => s.UserId == userId)).FirstOrDefault()
                            ?? await InsertNewSettingsAsync(userId);
